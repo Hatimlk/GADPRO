@@ -33,6 +33,7 @@ const groups: NavGroup[] = [
   ] },
   { label: 'Exploitation', items: [
     { to: '/logistique/suivi-carburant', label: 'Suivi Carburant', icon: Droplets, permission: 'fuel.read' },
+    { to: '/logistique/suivi-cuve', label: 'Suivi de la cuve G5', icon: Fuel, permission: 'fuel.read' },
     { to: '/logistique/suivi-stock', label: 'Suivi du Stock', icon: Warehouse, permission: 'stock.read' },
     { to: '/logistique/carburant', label: 'Carburant', icon: Fuel, permission: 'fuel.read' },
     { to: '/logistique/pneumatiques', label: 'Pneumatiques', icon: Truck, permission: 'tires.read' },

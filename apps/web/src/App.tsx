@@ -44,6 +44,7 @@ const LogisticsAlerts = lazy(() => import('./logistique/pages/LogisticsAlertsPag
 const LogisticsReports = lazy(() => import('./logistique/pages/LogisticsReportsPage'));
 const LogisticsFuel = lazy(() => import('./logistique/pages/FuelPage'));
 const LogisticsFuelTracking = lazy(() => import('./logistique/pages/FuelTrackingPage'));
+const LogisticsFuelTank = lazy(() => import('./logistique/pages/FuelTankPage'));
 const LogisticsTires = lazy(() => import('./logistique/pages/TiresPage'));
 const LogisticsSpareParts = lazy(() => import('./logistique/pages/SparePartsPage'));
 const LogisticsStock = lazy(() => import('./logistique/pages/StockPage'));
@@ -115,6 +116,7 @@ export default function App() {
       <Route path="alertes" element={<LogisticsAlerts />} />
       <Route path="carburant" element={<LogisticsFuel />} />
       <Route path="suivi-carburant" element={<LogisticsFuelTracking />} />
+      <Route path="suivi-cuve" element={<LogisticsFuelTank />} />
       <Route path="pneumatiques" element={<LogisticsTires />} />
       <Route path="pieces" element={<LogisticsSpareParts />} />
       <Route path="stock" element={<LogisticsStock />} />
