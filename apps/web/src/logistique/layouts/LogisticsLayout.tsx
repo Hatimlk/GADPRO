@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Bell, Boxes, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2,
+  AlertTriangle, BarChart3, Bell, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2,
   FileText, Fuel, Gauge, History, LayoutDashboard, LogOut, Menu, PackageOpen, ReceiptText, Settings, Droplets,
   ShieldCheck, Truck, Upload, UserRound, UsersRound, Warehouse, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../../lib/AppContext';
 import { logisticsApi } from '../services/api';
 import type { LogisticsNotification } from '../types';
+import { logisticsSections } from './LogisticsSectionTabs';
 
-type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; permission: string };
+type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; permission: string; relatedPaths?: string[] };
 type NavGroup = { label: string; items: NavItem[] };
+
+function sectionItem(key: keyof typeof logisticsSections, icon: NavItem['icon']): NavItem {
+  const { tabs, label, permission } = logisticsSections[key];
+  return { to: tabs[0].path, label, permission, icon, relatedPaths: tabs.slice(1).map(tab => tab.path) };
+}
 
 const groups: NavGroup[] = [
   { label: 'Pilotage', items: [
@@ -32,13 +38,9 @@ const groups: NavGroup[] = [
     { to: '/logistique/alertes', label: 'Alertes & échéances', icon: AlertTriangle, permission: 'alerts.read' },
   ] },
   { label: 'Exploitation', items: [
-    { to: '/logistique/suivi-carburant', label: 'Suivi Carburant', icon: Droplets, permission: 'fuel.read' },
-    { to: '/logistique/suivi-cuve', label: 'Suivi de la cuve G5', icon: Fuel, permission: 'fuel.read' },
-    { to: '/logistique/suivi-stock', label: 'Suivi du Stock', icon: Warehouse, permission: 'stock.read' },
-    { to: '/logistique/carburant', label: 'Carburant', icon: Fuel, permission: 'fuel.read' },
+    sectionItem('fuel', Fuel),
+    sectionItem('stock', Warehouse),
     { to: '/logistique/pneumatiques', label: 'Pneumatiques', icon: Truck, permission: 'tires.read' },
-    { to: '/logistique/pieces', label: 'Pièces de rechange', icon: Boxes, permission: 'stock.read' },
-    { to: '/logistique/stock', label: 'Mouvements de stock', icon: Warehouse, permission: 'stock.read' },
   ] },
   { label: 'Achats & prestataires', items: [
     { to: '/logistique/prestataires', label: 'Prestataires externes', icon: UsersRound, permission: 'providers.read' },
@@ -62,6 +64,7 @@ const roleLabels: Record<string, string> = {
 
 export function LogisticsLayout() {
   const { currentUser, logout } = useApp();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const access = currentUser?.accesses?.find((item) => item.module === 'logistique');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -96,7 +99,7 @@ export function LogisticsLayout() {
       <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Navigation Logistique">
         {visibleGroups.map((group) => <section key={group.label} className="mb-3">
           <button type="button" onClick={() => setExpanded((value) => ({ ...value, [group.label]: !value[group.label] }))} className="flex w-full items-center justify-between px-3 py-2 text-[10px] font-bold uppercase tracking-[0.13em] text-slate-500"><span>{group.label}</span><ChevronDown className={`h-3.5 w-3.5 transition ${expanded[group.label] ? '' : '-rotate-90'}`} /></button>
-          {expanded[group.label] && <div className="space-y-1">{group.items.map((item) => <NavLink key={item.to} end={item.to === '/logistique'} to={item.to} onClick={() => setSidebarOpen(false)} className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-xl border px-3 py-2 text-[13px] font-medium transition ${isActive ? 'border-blue-500/50 bg-blue-600 text-white shadow-lg shadow-blue-950/25' : 'border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-800/70 hover:text-white'}`}><item.icon className="h-4 w-4 shrink-0" /><span className="truncate">{item.label}</span></NavLink>)}</div>}
+          {expanded[group.label] && <div className="space-y-1">{group.items.map((item) => <NavLink key={item.to} end={item.to === '/logistique'} to={item.to} onClick={() => setSidebarOpen(false)} className={({ isActive }) => `flex min-h-10 items-center gap-3 rounded-xl border px-3 py-2 text-[13px] font-medium transition ${isActive || item.relatedPaths?.includes(pathname.replace(/\/$/, '')) ? 'border-blue-500/50 bg-blue-600 text-white shadow-lg shadow-blue-950/25' : 'border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-800/70 hover:text-white'}`}><item.icon className="h-4 w-4 shrink-0" /><span className="truncate">{item.label}</span></NavLink>)}</div>}
         </section>)}
       </nav>
       <div className="border-t border-slate-800 p-4">

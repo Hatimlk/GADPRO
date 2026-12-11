@@ -5,6 +5,7 @@ import { Layout } from './components/layout/Layout';
 import { AuthProvider as ImpayesAuthProvider } from './impayes/contexts/AuthContext';
 import { AppLayout as ImpayesLayout } from './impayes/layouts/AppLayout';
 import { LogisticsLayout } from './logistique/layouts/LogisticsLayout';
+import { LogisticsSectionTabs } from './logistique/layouts/LogisticsSectionTabs';
 import { ModuleDashboard, ForbiddenPage, NotFoundPage, AdministrationPage } from './pages/PlatformPages';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
@@ -114,13 +115,17 @@ export default function App() {
       <Route path="vidanges" element={<LogisticsOilChanges />} />
       <Route path="plans" element={<LogisticsPlans />} />
       <Route path="alertes" element={<LogisticsAlerts />} />
-      <Route path="carburant" element={<LogisticsFuel />} />
-      <Route path="suivi-carburant" element={<LogisticsFuelTracking />} />
-      <Route path="suivi-cuve" element={<LogisticsFuelTank />} />
+      <Route element={<LogisticsSectionTabs section="fuel" />}>
+        <Route path="carburant" element={<LogisticsFuel />} />
+        <Route path="suivi-carburant" element={<LogisticsFuelTracking />} />
+        <Route path="suivi-cuve" element={<LogisticsFuelTank />} />
+      </Route>
       <Route path="pneumatiques" element={<LogisticsTires />} />
-      <Route path="pieces" element={<LogisticsSpareParts />} />
-      <Route path="stock" element={<LogisticsStock />} />
-      <Route path="suivi-stock" element={<LogisticsInventoryTracking />} />
+      <Route element={<LogisticsSectionTabs section="stock" />}>
+        <Route path="pieces" element={<LogisticsSpareParts />} />
+        <Route path="stock" element={<LogisticsStock />} />
+        <Route path="suivi-stock" element={<LogisticsInventoryTracking />} />
+      </Route>
       <Route path="prestataires" element={<LogisticsProviders />} />
       <Route path="devis" element={<LogisticsQuotations />} />
       <Route path="commandes" element={<LogisticsPurchaseOrders />} />
