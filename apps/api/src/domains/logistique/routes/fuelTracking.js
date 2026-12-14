@@ -11,7 +11,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 router.param('id',(req,res,next,value)=>UUID.test(value)?next():res.status(400).json({error:'Identifiant invalide.'}));
 
 router.get('/',requireLogisticsPermission('fuel.read'),validateQuery(fuelTrackingListSchema),async(req,res,next)=>{try{
-  const monthsResult=await logisticsQuery("SELECT period, COUNT(*)::int AS entries FROM logistics_fuel_tracking_quality GROUP BY period ORDER BY period");
+  const monthsResult=await logisticsQuery("SELECT period, COUNT(*)::int AS entries FROM logistics_fuel_tracking_quality WHERE NOT date_to_review GROUP BY period ORDER BY period");
   const months=monthsResult.rows.map(row=>({...row, month:Number(row.period.slice(5))}));
   const selectedPeriod=req.validatedQuery.period ?? (req.validatedQuery.month ? months.findLast(row=>row.month===req.validatedQuery.month)?.period : months.findLast(row=>row.period>= '2022-01' && row.period<=new Date().toISOString().slice(0,7))?.period) ?? new Date().toISOString().slice(0,7);
   const selectedMonth=Number(selectedPeriod.slice(5));
@@ -62,6 +62,14 @@ router.get('/reconciliation', requireLogisticsPermission('fuel.read'), validateQ
 
 router.get('/vehicle-type-review',requireLogisticsPermission('fuel.read'),async(_req,res,next)=>{try{
   res.json({data:await listMisclassifiedTractors(logisticsPool)});
+}catch(error){next(error);}});
+
+router.get('/date-review',requireLogisticsPermission('fuel.read'),async(_req,res,next)=>{try{
+  const result=await logisticsQuery(`SELECT e.id,e.vehicle_id,v.registration_number,e.occurred_on,e.month,e.fill_type,
+    e.odometer,e.distance_travelled,e.quantity,e.note,e.unit_price,e.version,e.vehicle_acquisition_date
+    FROM logistics_fuel_tracking_quality e JOIN logistics_fuel_tracking_vehicles v ON v.id=e.vehicle_id
+    WHERE e.date_to_review ORDER BY e.occurred_on,e.source_row`);
+  res.json({data:result.rows});
 }catch(error){next(error);}});
 
 router.post('/vehicle-type-review/:id/confirm',requireLogisticsPermission('fuel.create'),async(req,res)=>{const client=await logisticsPool.connect();try{
