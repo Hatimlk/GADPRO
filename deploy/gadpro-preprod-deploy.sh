@@ -42,7 +42,7 @@ service_diagnostics() {
 cleanup() {
   status=$?
   trap - EXIT
-  rm -f "$archive" "$base/.app-next"
+  rm -f "$archive" "$base/.app-next" "$base/.previous-next"
   if (( status != 0 )) && [[ "$switched" == true ]]; then
     echo 'Deployment failed; restoring previous release.' >&2
     ln -s "$previous" "$base/.app-next"
@@ -88,6 +88,8 @@ find "$release/apps/web/dist" -type f -exec chmod 644 {} +
 # Refuse la bascule si la configuration dédiée ou le schéma Logistique ne sont pas prêts.
 /usr/bin/node --env-file="$release/.env" "$release/deploy/preflight-preprod.mjs"
 
+ln -s "$previous" "$base/.previous-next"
+mv -Tf "$base/.previous-next" "$base/previous"
 ln -s "$release" "$base/.app-next"
 mv -Tf "$base/.app-next" "$base/app"
 switched=true

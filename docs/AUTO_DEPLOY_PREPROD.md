@@ -13,6 +13,37 @@ sudo bash deploy/prepare-preprod-releases.sh
 curl --fail http://127.0.0.1:4100/api/health
 ```
 
+## Nginx et le bundle statique (bloquant, corrigé le 14/12/2026)
+
+Un onglet déjà ouvert avant un déploiement référence d'anciens fichiers `/assets/*.js` dont le hash change à chaque
+build. S'ils ont disparu, le serveur ne doit jamais répondre `index.html` à leur place : le navigateur recevrait une
+page HTML sous un `import()` JavaScript et afficherait une page blanche (« Failed to fetch dynamically imported
+module »). La configuration `deploy/nginx/preprod.gadimat.pro.conf` (absente de ce dépôt avant cette date — la
+configuration vivait uniquement sur le VPS) corrige ceci :
+- `/assets/` répond toujours `404` quand le fichier n'existe pas, jamais `index.html` ;
+- avant ce `404`, le chunk est d'abord cherché dans la release précédente (`/var/www/gadpro-preprod/previous`),
+  que `gadpro-preprod-deploy.sh` maintient désormais à jour juste avant chaque bascule — ce qui couvre la plupart
+  des onglets restés ouverts pendant un déploiement ;
+- `index.html` est servi avec `Cache-Control: no-cache` (toujours revalidé) ; les fichiers `/assets/*` avec
+  `public, max-age=31536000, immutable` (ils ont un hash dans leur nom, donc jamais réutilisés pour un contenu différent).
+
+Installer ou mettre à jour cette configuration sur le VPS (accès root requis, non disponible depuis ce dépôt) :
+
+```bash
+sudo install -m 644 -o root -g root deploy/nginx/preprod.gadimat.pro.conf /etc/nginx/sites-available/preprod.gadimat.pro.conf
+sudo ln -sf /etc/nginx/sites-available/preprod.gadimat.pro.conf /etc/nginx/sites-enabled/preprod.gadimat.pro.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Après une modification de `gadpro-preprod-deploy.sh` dans Git, réinstaller le script root-owned après revue (voir
+« Entretien » plus bas) : la commande SSH forcée ne se met pas à jour toute seule. Le symlink `previous` n'existe
+qu'après le premier déploiement effectué avec le script mis à jour ; tant qu'il n'existe pas, `@previous_assets`
+retombe directement en `404`, ce qui reste correct.
+
+Côté application, le bundle front (`ChunkErrorBoundary`, livré dans ce même correctif) recharge la page une seule
+fois si un chunk ne charge pas, puis affiche un message en français avec un bouton « Recharger » si l'erreur
+persiste — indépendamment de la configuration Nginx, en secours.
+
 ## Préparer la base Logistique dédiée
 
 Le module ne réutilise aucune base ERP/Open-Prod. Avant de déployer une release contenant le module, créer une base PostgreSQL isolée, ajouter son URL dans `/var/www/gadpro-preprod/shared/.env`, puis appliquer les migrations depuis une release vérifiée :

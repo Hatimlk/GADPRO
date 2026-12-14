@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './lib/AppContext';
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider as ImpayesAuthProvider } from './impayes/contexts/AuthContext';
 import { AppLayout as ImpayesLayout } from './impayes/layouts/AppLayout';
@@ -78,7 +79,7 @@ function ChequesAdmin({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  return <BrowserRouter><AppProvider><Suspense fallback={<Loading />}><Routes>
+  return <BrowserRouter><AppProvider><ChunkErrorBoundary><Suspense fallback={<Loading />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/dashboard" element={<Protected><ModuleDashboard /></Protected>} />
     <Route path="/administration" element={<Protected><AdministrationPage /></Protected>} />
@@ -140,6 +141,6 @@ export default function App() {
     <Route path="/impayes/consommations/branches/:code" element={<LegacyConsumptionBranchRedirect />} />
     <Route path="/403" element={<ForbiddenPage />} /><Route path="/404" element={<NotFoundPage />} />
     <Route path="/" element={<Navigate to="/dashboard" replace />} /><Route path="*" element={<NotFoundPage />} />
-  </Routes></Suspense></AppProvider></BrowserRouter>;
+  </Routes></Suspense></ChunkErrorBoundary></AppProvider></BrowserRouter>;
 }
 function Loading() { return <div className="flex min-h-screen items-center justify-center bg-slate-50"><div className="h-9 w-9 animate-spin rounded-full border-4 border-blue-200 border-t-blue-600" /></div>; }
