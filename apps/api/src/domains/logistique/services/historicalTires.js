@@ -17,6 +17,37 @@ const decimal=value=>{
   const normalized=trim(value).replace(/\s/g,'').replace(',','.');
   return /^\d+(?:\.\d+)?$/.test(normalized)&&Number.isFinite(Number(normalized)) ? Number(normalized) : null;
 };
+const sizePattern=/\b\d{3}\s*\/\s*\d{2,3}\s*R\s*\d{2}(?:[.,]\d)?\b|\b\d{1,2}(?:[.,]\d{1,2})\s*R\s*\d{2}(?:[.,]\d)?\b/gi;
+const extractSizes=text=>[...new Set((text??'').match(sizePattern)?.map(size=>size.toUpperCase().replace(/\s/g,'').replace(',','.'))??[])];
+const registrationKey=value=>trim(value).toUpperCase().replace(/\s+/g,'');
+
+function readVehicleDefaultSizes(workbook){
+  const sizeByRegistration=new Map();
+  for(const sheetName of workbook.SheetNames){
+    const sheet=workbook.Sheets[sheetName];
+    if(!sheet?.['!ref'])continue;
+    const bounds=XLSX.utils.decode_range(sheet['!ref']);
+    const cell=(r,c)=>sheet[XLSX.utils.encode_cell({r,c})];
+    let registrationCol,sizeCol,heading=-1;
+    for(let r=bounds.s.r;r<=Math.min(bounds.e.r,bounds.s.r+10);r++){
+      let matricule,pneus;
+      for(let c=bounds.s.c;c<=Math.min(bounds.e.c,bounds.s.c+20);c++){
+        const header=normalizeImportHeader(cell(r,c)?.v);
+        if(header==='matricule')matricule=c;
+        if(header==='pneus')pneus=c;
+      }
+      if(matricule!==undefined&&pneus!==undefined){registrationCol=matricule;sizeCol=pneus;heading=r;break;}
+    }
+    if(heading<0)continue;
+    for(let r=heading+1;r<=bounds.e.r;r++){
+      const registration=registrationKey(cell(r,registrationCol)?.v);
+      const [size]=extractSizes(trim(cell(r,sizeCol)?.v));
+      if(!registration||!size)continue;
+      if(!sizeByRegistration.has(registration))sizeByRegistration.set(registration,size);
+    }
+  }
+  return sizeByRegistration;
+}
 
 function sourceDate(value,date1904){
   if(typeof value==='number'){
@@ -54,6 +85,7 @@ export function parseHistoricalTireWorkbook(buffer){
     if(['registration','date','serial','position'].every(key=>fields[key]!==undefined)){heading=r;break;}
   }
   if(heading<0)throw new Error('Colonnes du suivi des pneus non reconnues.');
+  const defaultSizes=readVehicleDefaultSizes(workbook);
   const rows=[];
   for(let r=heading+1;r<=bounds.e.r;r++){
     const cells=Object.fromEntries(Object.entries(fields).map(([key,c])=>[key,c===undefined?undefined:cell(r,c)]));
@@ -63,6 +95,7 @@ export function parseHistoricalTireWorkbook(buffer){
     data.serial=text(enteredSerial);
     data.sheet=sheetName;
     data.row=r+1;
+    data.vehicleDefaultSize=defaultSizes.get(registrationKey(cells.registration?.v))??null;
     const day=sourceDate(cells.date?.v,Boolean(workbook.Workbook?.WBProps?.date1904));
     const formulas=Object.entries(cells).filter(([,value])=>value?.f).map(([key])=>key);
     rows.push({data,day,formulas,key:`gadimat-pneus:${r+1}`});
@@ -106,15 +139,17 @@ export function planTireHistory({rows,assets,tires,existing=[],aliases,today}){
     const assetId=!trailerMention&&!plate.trailer?byPlate.get(plate.registration)??null:null;
     if(!assetId)issues.push(trailerMention||plate.trailer?'Semi-remorque à rattacher':'Actif à rattacher');
     if(data.position)issues.push('Position actuelle à confirmer');
-    const sizes=[...new Set(`${data.reference??''} ${data.notes??''} ${data.brand??''}`.match(/\b\d{3}\s*\/\s*\d{2,3}\s*R\s*\d{2}(?:[.,]\d)?\b|\b\d{1,2}(?:[.,]\d{1,2})\s*R\s*\d{2}(?:[.,]\d)?\b/gi)
-      ?.map(size=>size.toUpperCase().replace(/\s/g,''))??[])];
-    if(sizes.length!==1)issues.push(sizes.length?'Dimensions contradictoires':'Dimension absente');
+    const sizes=extractSizes(`${data.reference??''} ${data.notes??''} ${data.brand??''}`);
+    const fromDefault=!sizes.length&&data.vehicleDefaultSize?[data.vehicleDefaultSize]:[];
+    const resolvedSizes=sizes.length?sizes:fromDefault;
+    if(!sizes.length&&fromDefault.length)issues.push('Dimension par défaut du véhicule à confirmer');
+    else if(resolvedSizes.length!==1)issues.push(resolvedSizes.length?'Dimensions contradictoires':'Dimension absente');
     if(changed&&booked.get(row.key)!==signature)issues.push('Ligne source modifiée depuis la reprise');
     const nonTire=/\bjante\b|\bplaquette\b/i.test(data.operation??'')&&!/\bpneu/i.test(data.operation??'');
     if(nonTire)issues.push('Intervention hors pneumatique');
     return {...row,day,signature,assetId,issues,duplicate:changed,
       serial:serialOk&&!(bySerial.has(serial)&&!bySerial.get(serial))&&!row.formulas.includes('serial')&&!nonTire?serial:null,
-      existingTireId:bySerial.get(serial)??null,size:sizes.length===1?sizes[0]:null,brand:data.brand?.length<=120?data.brand:null,
+      existingTireId:bySerial.get(serial)??null,size:resolvedSizes.length===1?resolvedSizes[0]:null,brand:data.brand?.length<=120?data.brand:null,
       sourceAmount:decimal(data.amount),blocked:nonTire};
   });
 }

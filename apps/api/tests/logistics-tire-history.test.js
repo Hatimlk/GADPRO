@@ -17,6 +17,19 @@ function fixture(){
   return XLSX.write(book,{bookType:'xlsx',type:'buffer'});
 }
 
+function fixtureWithDefaultSize(){
+  const book=XLSX.utils.book_new();
+  const sheet=XLSX.utils.aoa_to_sheet([
+    ['Inventaire'],
+    ['IMMAT','DATE ','NATURE DES TRAVAUX A FAIRE','MARQUE','NUMERO DE SERIE','EMPLACEMENT','VALEUR','Référence'],
+    ['23980-A-34','02/12/2026','changement par nouveau','MICHELIN','0099','AV PORTEUR D',1750,''],
+  ]);
+  XLSX.utils.book_append_sheet(book,sheet,'Suivi Pneus');
+  const lookup=XLSX.utils.aoa_to_sheet([[null,'CHAUFFEUR','MATRICULE','PNEUS'],[null,'YOUSSEF','23980-A-34 ','315/80 R 22,5']]);
+  XLSX.utils.book_append_sheet(book,lookup,'Feuil1');
+  return XLSX.write(book,{bookType:'xlsx',type:'buffer'});
+}
+
 const refs={assets:[{id:'truck',registration_number:'23980-A-34'}],tires:[],aliases:{},today:'2026-12-14'};
 describe('reprise des historiques de pneumatiques',()=>{
   it('préserve les coordonnées et le numéro avec ses zéros initiaux',()=>{
@@ -44,6 +57,15 @@ describe('reprise des historiques de pneumatiques',()=>{
     expect(planTireHistory({...refs,rows,existing})[0]).toMatchObject({duplicate:true,signature:first.signature});
     rows[0].data.amount='9999';
     expect(planTireHistory({...refs,rows,existing})[0].issues).toContain('Ligne source modifiée depuis la reprise');
+  });
+
+  it('retombe sur la dimension par défaut du véhicule quand la ligne n’en précise aucune',()=>{
+    const rows=parseHistoricalTireWorkbook(fixtureWithDefaultSize());
+    expect(rows[0].data.vehicleDefaultSize).toBe('315/80R22.5');
+    const [plan]=planTireHistory({...refs,rows});
+    expect(plan).toMatchObject({size:'315/80R22.5'});
+    expect(plan.issues).toContain('Dimension par défaut du véhicule à confirmer');
+    expect(plan.issues).not.toContain('Dimension absente');
   });
 
   it('réserve les historiques non rattachés aux périmètres globaux',()=>{
