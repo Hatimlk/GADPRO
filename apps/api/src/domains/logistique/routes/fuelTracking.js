@@ -3,7 +3,7 @@ import { logisticsPool,logisticsQuery } from '../../../db.js';
 import { requireLogisticsPermission } from '../middleware/authorization.js';
 import { fuelTrackingEntryCreateSchema,fuelTrackingEntryDeleteSchema,fuelTrackingEntryUpdateSchema,fuelTrackingImportSchema,fuelTrackingListSchema,validateBody,validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError,writeAudit } from '../services/audit.js';
-import { fuelTrackingControl,normalizeRegistration } from '../services/fuelTracking.js';
+import { confirmTractorType,fuelTrackingControl,listMisclassifiedTractors,normalizeRegistration } from '../services/fuelTracking.js';
 import { loadRegistrationAliases, normalizeImportRegistration, reconcileFuel, recordImportReview } from '../services/importQuality.js';
 
 const router=Router();
@@ -58,6 +58,18 @@ router.get('/reconciliation', requireLogisticsPermission('fuel.read'), validateQ
     res.json(reconcileFuel(monthly.rows, distribution.rows, aliases));
   } catch (error) { next(error); }
 });
+
+router.get('/vehicle-type-review',requireLogisticsPermission('fuel.read'),async(_req,res,next)=>{try{
+  res.json({data:await listMisclassifiedTractors(logisticsPool)});
+}catch(error){next(error);}});
+
+router.post('/vehicle-type-review/:id/confirm',requireLogisticsPermission('fuel.create'),async(req,res)=>{const client=await logisticsPool.connect();try{
+  await client.query('BEGIN');
+  const result=await confirmTractorType(client,req,req.params.id);
+  if(result.error){await client.query('ROLLBACK');return res.status(result.status).json({error:result.error,...(result.code?{code:result.code}:{})});}
+  await writeAudit(client,req,'fuel_tracking.vehicle_type_corrected','fuel_tracking_vehicle',req.params.id,result.before,result.after);
+  await client.query('COMMIT');res.json(result.after);
+}catch(error){await client.query('ROLLBACK');return sendDatabaseError(res,error);}finally{client.release();}});
 
 router.post('/import',requireLogisticsPermission('fuel.create'),validateBody(fuelTrackingImportSchema),async(req,res)=>{const client=await logisticsPool.connect();try{
   await client.query('BEGIN');const {sourceName,vehicles,entries}=req.validated;const vehicleMap=new Map();let vehicleCount=0;let entryCount=0;
