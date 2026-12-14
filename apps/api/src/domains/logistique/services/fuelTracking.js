@@ -12,6 +12,13 @@ export function fuelTrackingControl(quantity, capacity) {
   return Number(quantity)>Number(capacity)?'exceeded':'ok';
 }
 
+export function isAbnormalConsumption(actualConsumption, targetConsumption) {
+  if(actualConsumption===null||actualConsumption===undefined||targetConsumption===null||targetConsumption===undefined)return false;
+  const actual=Number(actualConsumption);const target=Number(targetConsumption);
+  if(!Number.isFinite(actual)||!Number.isFinite(target)||target<=0)return false;
+  return actual<target*0.5||actual>target*1.5;
+}
+
 // Immatriculations classées « Remorque » dans Base_Donnees mais qui sont en réalité des tracteurs,
 // confirmées manuellement — on ne corrige que ces matricules, jamais une règle générale.
 export const MISCLASSIFIED_TRACTOR_PREFIXES=['39591','11567','69256','23980','52134','22891','49141','72573','76898','66913','49143'];

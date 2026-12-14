@@ -3,7 +3,7 @@ import { logisticsPool,logisticsQuery } from '../../../db.js';
 import { requireLogisticsPermission } from '../middleware/authorization.js';
 import { fuelTrackingEntryCreateSchema,fuelTrackingEntryDeleteSchema,fuelTrackingEntryUpdateSchema,fuelTrackingImportSchema,fuelTrackingListSchema,validateBody,validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError,writeAudit } from '../services/audit.js';
-import { confirmTractorType,fuelTrackingControl,listMisclassifiedTractors,normalizeRegistration } from '../services/fuelTracking.js';
+import { confirmTractorType,fuelTrackingControl,isAbnormalConsumption,listMisclassifiedTractors,normalizeRegistration } from '../services/fuelTracking.js';
 import { loadRegistrationAliases, normalizeImportRegistration, reconcileFuel, recordImportReview } from '../services/importQuality.js';
 
 const router=Router();
@@ -29,10 +29,11 @@ router.get('/',requireLogisticsPermission('fuel.read'),validateQuery(fuelTrackin
       FROM logistics_fuel_tracking_quality e JOIN logistics_fuel_tracking_vehicles v ON v.id=e.vehicle_id
       WHERE e.period=$1 ORDER BY e.occurred_on DESC,e.source_row DESC LIMIT $2`,[selectedPeriod,req.validatedQuery.limit]),
   ]);
-  const active=summary.rows.filter(row=>row.entry_count>0);const totals=active.reduce((value,row)=>{value.distance+=Number(row.total_distance);value.quantity+=Number(row.total_quantity);value.entries+=row.entry_count;value.exceeded+=row.exceeded_count;return value;},{distance:0,quantity:0,entries:0,exceeded:0});
+  const summaryRows=summary.rows.map(row=>({...row,consumption_anomaly:isAbnormalConsumption(row.actual_consumption,row.target_consumption)}));
+  const active=summaryRows.filter(row=>row.entry_count>0);const totals=active.reduce((value,row)=>{value.distance+=Number(row.total_distance);value.quantity+=Number(row.total_quantity);value.entries+=row.entry_count;value.exceeded+=row.exceeded_count;return value;},{distance:0,quantity:0,entries:0,exceeded:0});
   const consumptionDistance=active.reduce((sum,row)=>sum+Number(row.consumption_distance),0);
   const consumptionQuantity=active.reduce((sum,row)=>sum+Number(row.consumption_quantity),0);
-  res.json({months,selectedMonth,selectedPeriod,summary:summary.rows,entries:entries.rows,totals:{
+  res.json({months,selectedMonth,selectedPeriod,summary:summaryRows,entries:entries.rows,totals:{
     ...totals,consumption:consumptionDistance>0?consumptionQuantity/consumptionDistance*100:null,
   }});
 }catch(error){next(error);}});
