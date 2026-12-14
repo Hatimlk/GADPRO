@@ -39,6 +39,21 @@ describe('reprise native des chariots',()=>{
     expect(preview.reasons).toContain('Sites contradictoires dans le classeur');
   });
 
+  it('retient le site tranché manuellement quand les feuilles divergent pour un numéro de série connu',()=>{
+    const resolutions=new Map([['CH000063',{serial_number:'CH000063',resolved_site_code:'G1',note:'Fiche détaillée retenue.'}]]);
+    const [preview]=prepareForkliftPlan(parseForkliftWorkbook(workbook('G5')),{...reference,resolutions});
+    expect(preview).toMatchObject({siteCode:'G1',siteId:'s1',siteResolutionNote:'Fiche détaillée retenue.'});
+    expect(preview.reasons).not.toContain('Sites contradictoires dans le classeur');
+  });
+
+  it('ignore une résolution dont le site ne fait plus partie des sites relevés', () => {
+    const resolutions=new Map([['CH000063',{serial_number:'CH000063',resolved_site_code:'G3',note:'Site obsolète.'}]]);
+    const [preview]=prepareForkliftPlan(parseForkliftWorkbook(workbook('G5')),{...reference,resolutions});
+    expect(preview.siteCode).toBeNull();
+    expect(preview.siteResolutionNote).toBeNull();
+    expect(preview.reasons).toContain('Sites contradictoires dans le classeur');
+  });
+
   it('propose un conducteur connu sans attribuer une affectation actuelle',()=>{
     const [preview]=prepareForkliftPlan(parseForkliftWorkbook(workbook()),{...reference,drivers:[{full_name:'Conducteur Test'}]});
     expect(preview.driverCandidate).toBe('Conducteur Test');

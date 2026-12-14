@@ -33,8 +33,8 @@ function receive(req,res,next){
 }
 
 function formatPreview(plan){
-  return plan.map(({sheet,type,number,serial,siteCode,sourceSites,sourceSerials,reasons,existingAssetId,driverIssue,driverCandidate,operations})=>({
-    sheet,type,number,serial,siteCode,sourceSites,sourceSerials,reasons,existing:Boolean(existingAssetId),driverIssue,driverCandidate,
+  return plan.map(({sheet,type,number,serial,siteCode,sourceSites,sourceSerials,reasons,existingAssetId,driverIssue,driverCandidate,siteResolutionNote,operations})=>({
+    sheet,type,number,serial,siteCode,sourceSites,sourceSerials,reasons,existing:Boolean(existingAssetId),driverIssue,driverCandidate,siteResolutionNote,
     eligible:reasons.length?0:operations.filter(row=>!row.duplicate&&!row.issues.length).length,
     operations:operations.map(({row,day,description,amount,issues,duplicate})=>({row,day,description,amount,issues,duplicate})),
   }));

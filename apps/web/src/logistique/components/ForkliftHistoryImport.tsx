@@ -6,7 +6,7 @@ type Preview={
   writable:boolean;
   changed:boolean;
   plan:{sheet:string;type:string;serial:string|null;siteCode:string|null;sourceSites:string[];sourceSerials:string[];reasons:string[];existing:boolean;
-    driverIssue:string|null;driverCandidate:string|null;eligible:number;
+    driverIssue:string|null;driverCandidate:string|null;siteResolutionNote:string|null;eligible:number;
     operations:{row:number;day:string|null;description:string;amount:number|null;issues:string[];duplicate:boolean}[]}[];
 };
 type Result={assets:number;interventions:number;replayed?:boolean};
@@ -52,6 +52,7 @@ export default function ForkliftHistoryImport({canConfirm}:{canConfirm:boolean})
           <p className="text-xs text-slate-600">{machine.serial??'Série à confirmer'} · {machine.existing?'Actif déjà présent':'Nouvel actif'}</p>
           {!!machine.reasons.length&&<p className="mt-1 text-xs text-amber-800">{machine.reasons.join(' · ')}</p>}
           {machine.sourceSites.length>1&&<p className="mt-1 text-xs text-slate-600">Sites relevés : {machine.sourceSites.join(', ')}</p>}
+          {machine.siteResolutionNote&&<p className="mt-1 text-xs text-emerald-700">Site tranché manuellement : {machine.siteResolutionNote}</p>}
           {machine.sourceSerials.length>1&&<p className="mt-1 text-xs text-slate-600">Numéros de série relevés : {machine.sourceSerials.join(', ')}</p>}
           {(machine.driverIssue||machine.driverCandidate)&&<p className="mt-1 text-xs text-slate-600">
             {machine.driverIssue??`Conducteur à valider pour une affectation : ${machine.driverCandidate}`}</p>}

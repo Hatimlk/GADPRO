@@ -105,7 +105,7 @@ export function parseForkliftWorkbook(buffer){
   return {machines:result,metadata};
 }
 
-export function prepareForkliftPlan(book,{sites,category,assets,drivers,links,today,costLimit=defaultInterventionCostLimit}){
+export function prepareForkliftPlan(book,{sites,category,assets,drivers,links,today,costLimit=defaultInterventionCostLimit,resolutions=new Map()}){
   const siteMap=new Map(sites.map(site=>[site.code.toUpperCase(),site.id]));
   const history=new Map(links.map(link=>[link.source_key,link.source_signature]));
   const plan=book.machines.map(machine=>{
@@ -118,13 +118,15 @@ export function prepareForkliftPlan(book,{sites,category,assets,drivers,links,to
     const serial=serials.length===1?serials[0]:null;
     const sitesCollected=[...new Set([machine.site,...matches.map(row=>row.site)].filter(Boolean))];
     const existing=assets.filter(row=>serial&&serialKey(row.serial_number)===serial);
+    const resolution=serial?resolutions.get(serial):null;
+    const resolvedSite=resolution&&sitesCollected.includes(resolution.resolved_site_code)?resolution.resolved_site_code:null;
     const reasons=[];
     if(!serials.length)reasons.push('Numéro de série absent ou incomplet');
     if(serials.length>1||machine.sheetNumber&&machine.number&&machine.sheetNumber!==machine.number
       ||matches.some(row=>row.number&&machine.number&&row.number!==machine.number))reasons.push('Identité contradictoire dans le classeur');
     if(machine.type.length>120)reasons.push('Libellé du chariot trop long');
-    if(sitesCollected.length>1)reasons.push('Sites contradictoires dans le classeur');
-    const siteCode=sitesCollected.length===1?sitesCollected[0]:null;
+    if(sitesCollected.length>1&&!resolvedSite)reasons.push('Sites contradictoires dans le classeur');
+    const siteCode=resolvedSite??(sitesCollected.length===1?sitesCollected[0]:null);
     const siteId=siteMap.get(siteCode)??null;
     const fleetNumber=serial?`CHAR-${serial.length<=75?serial:sha(serial).slice(0,24)}`:null;
     if(!siteId&&sitesCollected.length<=1)reasons.push(siteCode?`Site ${siteCode} indisponible`:'Site à confirmer');
@@ -153,7 +155,7 @@ export function prepareForkliftPlan(book,{sites,category,assets,drivers,links,to
         amount:parsed.amount,isPreventive,duplicate:history.has(sourceKey),issues};
     });
     return {...machine,serial,siteCode,siteId,category,sourceSites:sitesCollected,sourceSerials:serials,existingAssetId:existing[0]?.id??null,
-      fleetNumber,reasons,operations,
+      fleetNumber,reasons,operations,siteResolutionNote:resolvedSite?resolution.note:null,
       driverCandidate:driverIssue?null:candidate?.full_name??null,driverIssue};
   });
   for(const rows of Map.groupBy(plan.filter(machine=>machine.serial),machine=>machine.serial).values()){
@@ -170,9 +172,11 @@ export async function loadForkliftPlan(client,book){
   const {rows:assets}=await client.query('SELECT id,fleet_number,serial_number,category_id,site_id FROM logistics_assets WHERE deleted_at IS NULL');
   const {rows:drivers}=await client.query('SELECT full_name FROM logistics_drivers WHERE active=true AND deleted_at IS NULL');
   const {rows:links}=await client.query('SELECT source_key,source_signature FROM logistics_forklift_history_links');
+  const {rows:resolutionRows}=await client.query('SELECT serial_number,resolved_site_code,note FROM logistics_forklift_contradiction_resolutions');
+  const resolutions=new Map(resolutionRows.map(row=>[row.serial_number,row]));
   const {rows:[cfg]}=await client.query(`SELECT (NOW() AT TIME ZONE 'Africa/Casablanca')::date::text AS today,
     (SELECT value FROM logistics_module_settings WHERE key='imports.intervention_cost_review_threshold') AS cost_limit`);
-  return prepareForkliftPlan(book,{sites,category:category?.id,assets,drivers,links,today:cfg.today,costLimit:cfg.cost_limit??defaultInterventionCostLimit});
+  return prepareForkliftPlan(book,{sites,category:category?.id,assets,drivers,links,today:cfg.today,costLimit:cfg.cost_limit??defaultInterventionCostLimit,resolutions});
 }
 
 export async function applyForkliftPlan(client,req,plan,filename){
