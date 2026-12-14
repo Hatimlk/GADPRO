@@ -6,6 +6,7 @@ import ImportCostReview from '../components/ImportCostReview';
 import TireHistoryImport from '../components/TireHistoryImport';
 import ForkliftHistoryImport from '../components/ForkliftHistoryImport';
 import VehicleDocumentHistoryImport from '../components/VehicleDocumentHistoryImport';
+import AssetBatteryHistoryImport from '../components/AssetBatteryHistoryImport';
 
 type Field={label:string;required?:boolean};type Definition={label:string;fields:Record<string,Field>};
 type ImportRow={id:string;row_number:number;source_data:Record<string,unknown>;normalized_data:Record<string,unknown>;status:string;errors:string[];duplicate_entity_id:string|null};
@@ -28,6 +29,7 @@ export default function ImportsPage(){const{currentUser}=useApp();const permissi
     {(permissions.includes('*')||permissions.includes('tires.create'))&&<TireHistoryImport canConfirm={canConfirm} />}
     {(permissions.includes('*')||(permissions.includes('assets.create')&&permissions.includes('interventions.create')))&&<ForkliftHistoryImport canConfirm={canConfirm} />}
     {(permissions.includes('*')||permissions.includes('documents.create'))&&<VehicleDocumentHistoryImport canConfirm={canConfirm} />}
+    {(permissions.includes('*')||permissions.includes('meters.create'))&&<AssetBatteryHistoryImport canConfirm={canConfirm} />}
     {canConfirm && <ImportCostReview />}
   </div>}
 function Counter({label,value,tone='slate'}:{label:string;value:string|number;tone?:string}){const colors:Record<string,string>={slate:'border-slate-200',green:'border-emerald-200',amber:'border-amber-200',red:'border-red-200'};return <article className={`rounded-2xl border bg-white p-4 ${colors[tone]}`}><p className="text-2xl font-black">{value}</p><p className="text-xs font-bold text-slate-500">{label}</p></article>}

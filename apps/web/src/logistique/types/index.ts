@@ -41,3 +41,4 @@ export type VehicleDocumentRow = {
 };
 export type DriverLicenseDue = { id:string;full_name:string;license_expiry_date:string };
 export type VehicleDocumentMatrix = { vehicles:VehicleDocumentRow[];drivers:DriverLicenseDue[];preavis:{documentDays:number;licenseDays:number} };
+export type AssetBattery = { id:string;asset_id:string;installed_on:string|null;voltage:string|null;quantity:number|null;unit_cost:string|null;purchase_order_reference:string|null;delivery_note_reference:string|null;notes:string|null;created_at:string };

@@ -48,6 +48,15 @@ export const meterReadingSchema = z.object({
   recordedAt: z.string().datetime({ offset: true }),
   correctionReason: nullableText(1000),
 });
+export const batteryCreateSchema = z.object({
+  installedOn: nullableDate,
+  voltage: nullableText(40),
+  quantity: z.preprocess(emptyToNull, z.coerce.number().int().positive().nullable()),
+  unitCost: z.preprocess(emptyToNull, z.coerce.number().nonnegative().nullable()),
+  purchaseOrderReference: nullableText(80),
+  deliveryNoteReference: nullableText(80),
+  notes: nullableText(2000),
+});
 
 export const driverStatuses = ['active', 'suspended', 'inactive', 'departed'];
 export const driverCreateSchema = z.object({

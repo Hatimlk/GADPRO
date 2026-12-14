@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { logisticsPool, logisticsQuery } from '../../../db.js';
 import { requireLogisticsPermission, appendAssetScope, isSiteAllowed } from '../middleware/authorization.js';
-import { assetCreateSchema, assetListSchema, assetUpdateSchema, meterReadingSchema, validateBody, validateQuery } from '../schemas/validation.js';
+import { assetCreateSchema, assetListSchema, assetUpdateSchema, batteryCreateSchema, meterReadingSchema, validateBody, validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError, writeAudit } from '../services/audit.js';
 import { validateMeterProgression } from '../services/meters.js';
 
@@ -176,6 +176,39 @@ router.post('/:id/meters', requireLogisticsPermission('meters.create'), validate
     const column = meterType === 'odometer' ? 'current_mileage' : 'current_operating_hours';
     await client.query(`UPDATE logistics_assets SET ${column}=$1,updated_at=NOW(),updated_by=$2,version=version+1 WHERE id=$3`, [reading, req.identity.id, req.params.id]);
     await writeAudit(client, req, 'meter.recorded', 'asset', req.params.id, { [meterType]: currentValue }, { [meterType]: reading }, { meterReadingId: inserted.rows[0].id });
+    await client.query('COMMIT');
+    res.status(201).json(inserted.rows[0]);
+  } catch (error) { await client.query('ROLLBACK'); return sendDatabaseError(res, error); }
+  finally { client.release(); }
+});
+
+async function assertAssetAccess(req, assetId) {
+  const params = [assetId];
+  const conditions = ['a.id=$1', 'a.deleted_at IS NULL'];
+  appendAssetScope(req, conditions, params);
+  const { rows } = await logisticsQuery(`SELECT a.id FROM logistics_assets a WHERE ${conditions.join(' AND ')}`, params);
+  return Boolean(rows[0]);
+}
+
+router.get('/:id/batteries', requireLogisticsPermission('assets.read'), async (req, res, next) => {
+  try {
+    if (!await assertAssetAccess(req, req.params.id)) return res.status(404).json({ error: 'Actif introuvable.' });
+    const result = await logisticsQuery('SELECT * FROM logistics_asset_batteries WHERE asset_id=$1 AND deleted_at IS NULL ORDER BY installed_on DESC NULLS LAST, created_at DESC', [req.params.id]);
+    res.json({ data: result.rows });
+  } catch (error) { next(error); }
+});
+
+router.post('/:id/batteries', requireLogisticsPermission('meters.create'), validateBody(batteryCreateSchema), async (req, res) => {
+  const client = await logisticsPool.connect();
+  try {
+    if (!await assertAssetAccess(req, req.params.id)) return res.status(404).json({ error: 'Actif introuvable.' });
+    const v = req.validated;
+    await client.query('BEGIN');
+    const inserted = await client.query(`INSERT INTO logistics_asset_batteries
+      (asset_id,installed_on,voltage,quantity,unit_cost,purchase_order_reference,delivery_note_reference,notes,created_by)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [req.params.id, v.installedOn, v.voltage, v.quantity, v.unitCost, v.purchaseOrderReference, v.deliveryNoteReference, v.notes, req.identity.id]);
+    await writeAudit(client, req, 'battery.recorded', 'asset', req.params.id, null, inserted.rows[0]);
     await client.query('COMMIT');
     res.status(201).json(inserted.rows[0]);
   } catch (error) { await client.query('ROLLBACK'); return sendDatabaseError(res, error); }
