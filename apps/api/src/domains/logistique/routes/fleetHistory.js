@@ -6,6 +6,7 @@ import { sendDatabaseError,writeAudit } from '../services/audit.js';
 import { createFleetAsset,listPendingFleetAssets } from '../services/fleetAssetReview.js';
 import { formatFleetRegistration,normalizeFleetRegistration } from '../services/fleetHistory.js';
 import { loadRegistrationAliases, normalizeImportRegistration, parseInterventionCost, recordImportReview } from '../services/importQuality.js';
+import { readNativeHistoryPlan, summarizeNativeHistoryPlan } from '../services/nativeHistory.js';
 import { z } from 'zod';
 
 const router=Router();
@@ -70,6 +71,13 @@ router.patch('/cost-review/:id', requireLogisticsPermission('imports.confirm'), 
     await client.query('ROLLBACK');
     return sendDatabaseError(res, error);
   } finally { client.release(); }
+});
+
+router.get('/native-history-review', requireLogisticsPermission('assets.read'), requireUnrestrictedReview, async (_req, res, next) => {
+  try {
+    const plan = await readNativeHistoryPlan(logisticsPool);
+    res.json(summarizeNativeHistoryPlan(plan));
+  } catch (error) { next(error); }
 });
 
 router.get('/asset-review',requireLogisticsPermission('assets.read'),async(_req,res,next)=>{try{

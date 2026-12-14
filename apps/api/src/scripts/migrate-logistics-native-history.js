@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { applyNativeHistoryPlan, readNativeHistoryPlan } from '../domains/logistique/services/nativeHistory.js';
+import { applyNativeHistoryPlan, readNativeHistoryPlan, summarizeNativeHistoryPlan } from '../domains/logistique/services/nativeHistory.js';
 
 const [mode = '--dry-run', actorId, ...extra] = process.argv.slice(2);
 const apply = mode === '--apply';
@@ -11,15 +11,6 @@ if (!process.env.LOGISTICS_DATABASE_URL) throw new Error('Renseignez LOGISTICS_D
 const target = new URL(process.env.LOGISTICS_DATABASE_URL);
 if (apply && (target.pathname !== '/gadimat_logistique' || !['127.0.0.1','localhost','[::1]'].includes(target.hostname))) {
   throw new Error('La reprise est réservée à une base gadimat_logistique locale.');
-}
-
-function summarize(rows) {
-  return rows.reduce((result, row) => {
-    result.total++;
-    if (row.issue) result.aRevoir[row.issue] = (result.aRevoir[row.issue] ?? 0) + 1;
-    else result.eligibles++;
-    return result;
-  }, { total:0, eligibles:0, aRevoir:{} });
 }
 
 async function nativeTotals(client) {
@@ -45,14 +36,7 @@ try {
   await client.query(apply ? 'COMMIT' : 'ROLLBACK');
   console.log(JSON.stringify({
     mode:apply?'application':'simulation',
-    parc:summarize(plan.fleet),
-    interventions:summarize(plan.interventions),
-    vidanges:summarize(plan.oil),
-    carburant:summarize(plan.fuel),
-    anomalies:[...plan.fleet,...plan.interventions,...plan.oil,...plan.fuel].filter(row=>row.issue).map(row=>({
-      id:row.id,matricule:row.registration_number,fichier:row.source_name,onglet:row.source_sheet,
-      ligne:row.source_row,motif:row.issue,
-    })),
+    ...summarizeNativeHistoryPlan(plan),
     ecritures:result,
     tablesNatives:{ avant:before, apres:after },
   },null,2));

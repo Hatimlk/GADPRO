@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyNativeHistoryPlan, planNativeHistory } from '../src/domains/logistique/services/nativeHistory.js';
+import { applyNativeHistoryPlan, planNativeHistory, summarizeNativeHistoryPlan } from '../src/domains/logistique/services/nativeHistory.js';
 import { canonicalProviderName } from '../src/domains/logistique/services/providerNames.js';
 
 const base = {
@@ -57,6 +57,17 @@ describe('reprise native de l’historique', () => {
     expect((await applyNativeHistoryPlan(client,plan,'actor')).interventionsCreated).toBe(0);
     expect(statements.filter(sql=>sql.includes('logistics_intervention_status_history'))).toHaveLength(1);
     expect(statements.filter(sql=>sql.includes('logistics_audit_logs'))).toHaveLength(1);
+  });
+
+  it('résume les quatre domaines et liste les anomalies avec leur origine', () => {
+    const plan = planNativeHistory({ ...base, interventions:[
+      repair,
+      { ...repair, id:'r2', registration_number:'12345-A-34', source_name:'classeur.xlsx', source_sheet:'Feuil1', source_row:7 },
+    ] });
+    const summary = summarizeNativeHistoryPlan(plan);
+    expect(summary.interventions).toEqual({ total:2, eligibles:1, aRevoir:{ 'Actif natif à créer ou à rattacher':1 } });
+    expect(summary.parc).toEqual({ total:0, eligibles:0, aRevoir:{} });
+    expect(summary.anomalies).toEqual([{ id:'r2', matricule:'12345-A-34', fichier:'classeur.xlsx', onglet:'Feuil1', ligne:7, motif:'Actif natif à créer ou à rattacher' }]);
   });
 });
 
