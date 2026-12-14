@@ -6,7 +6,7 @@ import { logisticsApi } from '../services/api';
 import type { Asset, Page, ReferenceData } from '../types';
 
 const statusLabels: Record<string, string> = { available: 'Disponible', in_operation: 'En exploitation', under_maintenance: 'En maintenance', immobilized: 'Immobilisé', out_of_service: 'Hors service', sold: 'Vendu', decommissioned: 'Réformé', inventory_review: 'État à confirmer' };
-const blank = { fleetNumber: '', registrationNumber: '', categoryId: '', brand: '', model: '', serialNumber: '', vin: '', manufactureYear: '', acquisitionDate: '', purchaseCost: '', siteId: '', departmentId: '', currentMileage: '0', currentOperatingHours: '0', fuelType: '', status: 'available', notes: '' };
+const blank = { fleetNumber: '', registrationNumber: '', categoryId: '', brand: '', model: '', serialNumber: '', vin: '', manufactureYear: '', acquisitionDate: '', purchaseCost: '', siteId: '', departmentId: '', currentMileage: '0', currentOperatingHours: '0', fuelType: '', status: 'available', notes: '', attachedToAssetId: '' };
 
 export default function AssetsPage({ group }: { group: 'vehicles' | 'equipment' }) {
   const { currentUser } = useApp();
@@ -14,18 +14,23 @@ export default function AssetsPage({ group }: { group: 'vehicles' | 'equipment' 
   const canCreate = access?.permissions.includes('*') || access?.permissions.includes('assets.create');
   const [page, setPage] = useState<Page<Asset> | null>(null);
   const [references, setReferences] = useState<ReferenceData>({ sites: [], departments: [], assetCategories: [] });
+  const [tractors, setTractors] = useState<Asset[]>([]);
   const [search, setSearch] = useState('');
   const [form, setForm] = useState<typeof blank | null>(null);
   const [error, setError] = useState('');
   const title = group === 'vehicles' ? 'Véhicules' : 'Engins & équipements';
-  const allowedCodes = group === 'vehicles' ? ['truck', 'light_commercial', 'passenger_vehicle'] : ['forklift', 'handling_equipment', 'trailer', 'other'];
+  const allowedCodes = group === 'vehicles' ? ['truck', 'light_commercial', 'passenger_vehicle', 'tractor', 'porteur', 'minibus'] : ['forklift', 'handling_equipment', 'trailer', 'other'];
   const categories = useMemo(() => references.assetCategories.filter((item) => allowedCodes.includes(item.code)), [references, group]);
+  const trailerCategoryId = references.assetCategories.find((item) => item.code === 'trailer')?.id;
+  const isTrailerForm = form?.categoryId === trailerCategoryId;
 
   const load = async () => {
     try {
       const query = new URLSearchParams({ assetGroup: group, ...(search ? { search } : {}) });
       const [assets, refs] = await Promise.all([logisticsApi.get<Page<Asset>>(`/assets?${query}`), logisticsApi.get<ReferenceData>('/reference-data')]);
       setPage(assets); setReferences(refs); setError('');
+      const tractorCategoryId = refs.assetCategories.find((item) => item.code === 'tractor')?.id;
+      if (tractorCategoryId) setTractors((await logisticsApi.get<Page<Asset>>(`/assets?categoryId=${tractorCategoryId}&limit=200`)).data);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Chargement impossible.'); }
   };
   useEffect(() => { void load(); }, [group]);
@@ -33,7 +38,7 @@ export default function AssetsPage({ group }: { group: 'vehicles' | 'equipment' 
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (!form) return;
     try {
-      await logisticsApi.post('/assets', { ...form, manufactureYear: form.manufactureYear || null, purchaseCost: form.purchaseCost || null, currentMileage: Number(form.currentMileage), currentOperatingHours: Number(form.currentOperatingHours) });
+      await logisticsApi.post('/assets', { ...form, manufactureYear: form.manufactureYear || null, purchaseCost: form.purchaseCost || null, currentMileage: Number(form.currentMileage), currentOperatingHours: Number(form.currentOperatingHours), attachedToAssetId: isTrailerForm ? form.attachedToAssetId || null : null });
       setForm(null); await load();
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Création impossible.'); }
   };
@@ -49,6 +54,7 @@ export default function AssetsPage({ group }: { group: 'vehicles' | 'equipment' 
       <Field label="Marque"><input required className="field w-full" value={form.brand} onChange={e=>setForm({...form,brand:e.target.value})} /></Field><Field label="Modèle"><input required className="field w-full" value={form.model} onChange={e=>setForm({...form,model:e.target.value})} /></Field>
       <Field label="VIN"><input className="field w-full" value={form.vin} onChange={e=>setForm({...form,vin:e.target.value})} /></Field><Field label="N° de série"><input className="field w-full" value={form.serialNumber} onChange={e=>setForm({...form,serialNumber:e.target.value})} /></Field>
       <Field label="Année"><input type="number" min="1900" max="2200" className="field w-full" value={form.manufactureYear} onChange={e=>setForm({...form,manufactureYear:e.target.value})} /></Field><Field label="Coût d’acquisition (MAD)"><input type="number" min="0" step="0.01" className="field w-full" value={form.purchaseCost} onChange={e=>setForm({...form,purchaseCost:e.target.value})} /></Field>
+      {isTrailerForm && <Field label="Tracteur rattaché"><select className="field w-full" value={form.attachedToAssetId} onChange={e=>setForm({...form,attachedToAssetId:e.target.value})}><option value="">Aucun pour l’instant</option>{tractors.map(x=><option key={x.id} value={x.id}>{x.fleet_number} · {x.registration_number || x.brand}</option>)}</select></Field>}
     </div><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={()=>setForm(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold">Annuler</button><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white">Créer l’actif</button></div></form></div>}
   </div>;
 }

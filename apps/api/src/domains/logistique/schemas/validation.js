@@ -27,6 +27,7 @@ export const assetCreateSchema = z.object({
   fuelType: z.preprocess(emptyToNull, z.enum(fuelTypes).nullable()),
   status: z.enum(assetStatuses).optional().default('available'),
   notes: nullableText(5000),
+  attachedToAssetId: nullableUuid,
 });
 
 export const assetUpdateSchema = assetCreateSchema.partial().extend({ version: z.coerce.number().int().positive() });

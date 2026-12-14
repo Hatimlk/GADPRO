@@ -109,11 +109,22 @@ export function canReadFullTireHistory(req){
   return permissions.includes('*')||(scope.allSites!==false&&!Array.isArray(scope.departmentIds));
 }
 
+const trailerCodePattern=/^(.+?)\s*\/\s*(\d{2,4}[-_]\d{1,2})$/;
+const splitSingleSlashTrailer=value=>{
+  const match=trim(value).toUpperCase().match(trailerCodePattern);
+  return match?{vehiclePart:match[1],trailerCode:match[2].replace(/_/g,'-')}:null;
+};
+
 export function planTireHistory({rows,assets,tires,existing=[],aliases,today}){
   const byPlate=new Map();
+  const byTrailerCode=new Map();
   for(const asset of assets){
     const plate=normalizeImportRegistration(asset.registration_number,aliases).registration;
     if(plate)byPlate.set(plate,byPlate.has(plate)?null:asset.id);
+    if(asset.category_code==='trailer'){
+      const code=registrationKey(asset.registration_number);
+      if(code)byTrailerCode.set(code,byTrailerCode.has(code)?null:asset.id);
+    }
   }
   const bySerial=new Map();
   for(const tire of tires)if(tire.dot_serial){
@@ -134,10 +145,17 @@ export function planTireHistory({rows,assets,tires,existing=[],aliases,today}){
     const day=row.day&&row.day<=(today??'9999-12-31')?row.day:null;
     if(!day)issues.push('Date à vérifier');
     const plate=normalizeImportRegistration(data.registration,aliases);
+    const split=!plate.trailer?splitSingleSlashTrailer(data.registration):null;
+    const trailerCode=plate.trailer??split?.trailerCode??null;
+    const vehicleRegistration=plate.registration??(split?normalizeImportRegistration(split.vehiclePart,aliases).registration:null);
     const trailerMention=/plateau|remorque|\bsemi\b/i.test(`${data.position??''} ${data.operation??''}`)
       ||/(?:^|[\s/-])PL(?:[\s/-]|$)/i.test(data.position??'');
-    const assetId=!trailerMention&&!plate.trailer?byPlate.get(plate.registration)??null:null;
-    if(!assetId)issues.push(trailerMention||plate.trailer?'Semi-remorque à rattacher':'Actif à rattacher');
+    const tractorMention=/\btracteur\b/i.test(data.position??'');
+    const looksLikeTrailer=(trailerMention||Boolean(trailerCode))&&!tractorMention;
+    const assetId=looksLikeTrailer
+      ?(trailerCode?byTrailerCode.get(registrationKey(trailerCode))??null:null)
+      :(vehicleRegistration?byPlate.get(vehicleRegistration)??null:null);
+    if(!assetId)issues.push(looksLikeTrailer?'Semi-remorque à rattacher':'Actif à rattacher');
     if(data.position)issues.push('Position actuelle à confirmer');
     const sizes=extractSizes(`${data.reference??''} ${data.notes??''} ${data.brand??''}`);
     const fromDefault=!sizes.length&&data.vehicleDefaultSize?[data.vehicleDefaultSize]:[];
@@ -156,7 +174,8 @@ export function planTireHistory({rows,assets,tires,existing=[],aliases,today}){
 
 export async function readTireHistoryPlan(client,rows){
   const aliases=await loadRegistrationAliases(client);
-  const {rows:assets}=await client.query('SELECT id,registration_number FROM logistics_assets WHERE deleted_at IS NULL');
+  const {rows:assets}=await client.query(`SELECT a.id,a.registration_number,c.code AS category_code
+    FROM logistics_assets a JOIN logistics_asset_categories c ON c.id=a.category_id WHERE a.deleted_at IS NULL`);
   const {rows:tires}=await client.query('SELECT id,dot_serial FROM logistics_tires WHERE deleted_at IS NULL');
   const {rows:existing}=await client.query("SELECT historical_key,historical_data FROM logistics_tire_movements WHERE operation='historical'");
   const {rows:[calendar]}=await client.query("SELECT (NOW() AT TIME ZONE 'Africa/Casablanca')::date::text AS today");

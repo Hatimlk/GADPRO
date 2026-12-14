@@ -1,11 +1,13 @@
 export type ReferenceItem = { id: string; code: string; name: string };
 export type ReferenceData = { sites: ReferenceItem[]; departments: ReferenceItem[]; assetCategories: (ReferenceItem & { meter_type: string; requires_registration: boolean })[] };
 export type Asset = {
-  id: string; fleet_number: string; registration_number: string | null; category_id: string; category_name: string;
+  id: string; fleet_number: string; registration_number: string | null; category_id: string; category_name: string; category_code?: string;
   brand: string; model: string; serial_number: string | null; vin: string | null; manufacture_year: number | null;
   acquisition_date: string | null; purchase_cost: string | null; site_id: string; site_code: string; department_id: string | null;
   current_mileage: string; current_operating_hours: string; fuel_type: string | null; status: string; notes: string | null;
   version: number; primary_driver_name?: string | null;
+  attached_to_asset_id?: string | null; attached_to_fleet_number?: string | null; attached_to_registration_number?: string | null;
+  attachedTrailers?: Array<{ id: string; fleet_number: string; registration_number: string | null }>;
 };
 export type Driver = {
   id: string; employee_identifier: string; full_name: string; employee_status: string; professional_phone: string | null;

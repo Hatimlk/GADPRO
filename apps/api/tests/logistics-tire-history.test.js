@@ -68,6 +68,33 @@ describe('reprise des historiques de pneumatiques',()=>{
     expect(plan.issues).not.toContain('Dimension absente');
   });
 
+  it('rattache une ligne « tracteur/code remorque » à la semi-remorque connue',()=>{
+    const rows=parseHistoricalTireWorkbook(fixture());
+    rows[1].data.registration='23980-A-34/4743-07';
+    const assets=[...refs.assets,{id:'trailer-1',registration_number:'4743-07',category_code:'trailer'}];
+    const plan=planTireHistory({...refs,assets,rows});
+    expect(plan[1]).toMatchObject({assetId:'trailer-1'});
+    expect(plan[1].issues).not.toContain('Semi-remorque à rattacher');
+    expect(plan[1].issues).not.toContain('Actif à rattacher');
+  });
+
+  it('laisse en revue une ligne « tracteur/code remorque » tant que la semi-remorque n’existe pas',()=>{
+    const rows=parseHistoricalTireWorkbook(fixture());
+    rows[1].data.registration='23980-A-34/4743-07';
+    const plan=planTireHistory({...refs,rows});
+    expect(plan[1].assetId).toBeNull();
+    expect(plan[1].issues).toContain('Semi-remorque à rattacher');
+  });
+
+  it('rattache au tracteur, pas à la remorque, quand la position dit explicitement « tracteur »',()=>{
+    const rows=parseHistoricalTireWorkbook(fixture());
+    rows[1].data.registration='23980-A-34/4743-07';
+    rows[1].data.position='ESSIEU AVANT TRACTEUR AV/D';
+    const assets=[...refs.assets,{id:'trailer-1',registration_number:'4743-07',category_code:'trailer'}];
+    const plan=planTireHistory({...refs,assets,rows});
+    expect(plan[1]).toMatchObject({assetId:'truck'});
+  });
+
   it('réserve les historiques non rattachés aux périmètres globaux',()=>{
     expect(canReadFullTireHistory({moduleAccess:{permissions:['tires.read'],data_scope:{allSites:false,siteIds:['site']}}})).toBe(false);
     expect(canReadFullTireHistory({moduleAccess:{permissions:['tires.read'],data_scope:{departmentIds:[]}}})).toBe(false);
