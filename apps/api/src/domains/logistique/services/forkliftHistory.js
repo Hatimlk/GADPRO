@@ -168,7 +168,7 @@ function refDriverConflict(left,right){return Boolean(key(left)&&key(right)&&key
 
 export async function loadForkliftPlan(client,book){
   const {rows:sites}=await client.query('SELECT id,code FROM logistics_sites WHERE active=true AND deleted_at IS NULL');
-  const {rows:[category]}=await client.query("SELECT id FROM logistics_asset_categories WHERE code='forklift' AND active=true AND deleted_at IS NULL");
+  const {rows:[category]}=await client.query("SELECT id FROM logistics_asset_categories WHERE code='forklift' AND deleted_at IS NULL");
   const {rows:assets}=await client.query('SELECT id,fleet_number,serial_number,category_id,site_id FROM logistics_assets WHERE deleted_at IS NULL');
   const {rows:drivers}=await client.query('SELECT full_name FROM logistics_drivers WHERE active=true AND deleted_at IS NULL');
   const {rows:links}=await client.query('SELECT source_key,source_signature FROM logistics_forklift_history_links');
