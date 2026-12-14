@@ -3,7 +3,7 @@ import { logisticsPool,logisticsQuery } from '../../../db.js';
 import { requireLogisticsPermission } from '../middleware/authorization.js';
 import { inventoryTrackingDeleteSchema,inventoryTrackingImportSchema,inventoryTrackingItemCreateSchema,inventoryTrackingItemUpdateSchema,inventoryTrackingListSchema,inventoryTrackingMovementCreateSchema,inventoryTrackingMovementUpdateSchema,validateBody,validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError,writeAudit } from '../services/audit.js';
-import { normalizeInventoryReference } from '../services/inventoryTracking.js';
+import { movementTotalsByReference,normalizeInventoryReference,partitionStrictDuplicates } from '../services/inventoryTracking.js';
 import { loadRegistrationAliases, normalizeImportRegistration, recordImportReview } from '../services/importQuality.js';
 
 const router=Router();
@@ -39,10 +39,28 @@ router.post('/import',requireLogisticsPermission('stock.manage'),validateBody(in
     const plate=normalizeImportRegistration(movement.vehicleRegistration,aliases);
     if (plate.registration && !plate.trailer) movement.vehicleRegistration=plate.registration;
   }
+  const {kept,duplicates}=partitionStrictDuplicates(movements);
+  for (const duplicate of duplicates) {
+    await recordImportReview(client,req,{domain:'stock',sourceName,sourceSheet:'Journal entrées et sorties',
+      sourceRow:duplicate.sourceRow,rule:'Doublon strict dans le fichier',data:duplicate});
+  }
 
   for(const item of items){const normalized=normalizeInventoryReference(item.reference);const inserted=await client.query(`INSERT INTO logistics_inventory_tracking_items(reference,normalized_reference,name,opening_quantity,declared_quantity,inventory_quantity,inventory_note,unit,source_name,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING id`,[item.reference,normalized,item.name,item.openingQuantity,item.declaredQuantity,item.inventoryQuantity,item.inventoryNote,item.unit,sourceName,req.identity.id]);itemMap.set(normalized,inserted.rows[0].id);}
-  for(const movement of movements){const normalized=normalizeInventoryReference(movement.reference);let itemId=itemMap.get(normalized);if(!itemId){const inserted=await client.query(`INSERT INTO logistics_inventory_tracking_items(reference,normalized_reference,name,opening_quantity,source_name,created_by,updated_by) VALUES($1,$2,$1,0,$3,$4,$4) RETURNING id`,[movement.reference,normalized,sourceName,req.identity.id]);itemId=inserted.rows[0].id;itemMap.set(normalized,itemId);autoCreated++;}await client.query(`INSERT INTO logistics_inventory_tracking_movements(item_id,occurred_on,movement_type,quantity,requester,vehicle_registration,operation_label,depot,source_name,source_row,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`,[itemId,movement.occurredOn,movement.movementType,movement.quantity,movement.requester,movement.vehicleRegistration,movement.operationLabel,movement.depot,sourceName,movement.sourceRow,req.identity.id]);}
-  const summary = {itemCount:itemMap.size,movementCount:movements.length,autoCreated};
+  for(const movement of kept){const normalized=normalizeInventoryReference(movement.reference);let itemId=itemMap.get(normalized);if(!itemId){const inserted=await client.query(`INSERT INTO logistics_inventory_tracking_items(reference,normalized_reference,name,opening_quantity,source_name,created_by,updated_by) VALUES($1,$2,$1,0,$3,$4,$4) RETURNING id`,[movement.reference,normalized,sourceName,req.identity.id]);itemId=inserted.rows[0].id;itemMap.set(normalized,itemId);autoCreated++;}await client.query(`INSERT INTO logistics_inventory_tracking_movements(item_id,occurred_on,movement_type,quantity,requester,vehicle_registration,operation_label,depot,source_name,source_row,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`,[itemId,movement.occurredOn,movement.movementType,movement.quantity,movement.requester,movement.vehicleRegistration,movement.operationLabel,movement.depot,sourceName,movement.sourceRow,req.identity.id]);}
+
+  const expectedTotals=movementTotalsByReference(kept);
+  const {rows:actualTotals}=await client.query(`SELECT i.normalized_reference,
+    COALESCE(SUM(m.quantity) FILTER(WHERE m.movement_type='entry'),0) AS entries,
+    COALESCE(SUM(m.quantity) FILTER(WHERE m.movement_type='exit'),0) AS exits
+    FROM logistics_inventory_tracking_movements m JOIN logistics_inventory_tracking_items i ON i.id=m.item_id
+    WHERE m.source_name=$1 GROUP BY i.normalized_reference`,[sourceName]);
+  const mismatches=[...expectedTotals.entries()].filter(([reference,expected])=>{
+    const actual=actualTotals.find(row=>row.normalized_reference===reference);
+    return !actual||Math.abs(Number(actual.entries)-expected.entries)>0.001||Math.abs(Number(actual.exits)-expected.exits)>0.001;
+  }).map(([reference])=>reference);
+  if (mismatches.length) { await client.query('ROLLBACK'); return res.status(500).json({error:'Contrôle après import en échec : le total des mouvements enregistrés ne correspond pas au fichier.',code:'IMPORT_RECONCILIATION_FAILED',references:mismatches}); }
+
+  const summary = {itemCount:itemMap.size,movementCount:kept.length,duplicatesSkipped:duplicates.length,autoCreated};
   await writeAudit(client,req,'inventory_tracking.imported','inventory_tracking_import',null,null,{sourceName,...summary});await client.query('COMMIT');res.status(201).json(summary);
 }catch(error){await client.query('ROLLBACK');return sendDatabaseError(res,error);}finally{client.release();}});
 

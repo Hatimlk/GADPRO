@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { inventoryBalance,normalizeInventoryReference } from '../src/domains/logistique/services/inventoryTracking.js';
+import { inventoryBalance,movementTotalsByReference,normalizeInventoryReference,partitionStrictDuplicates } from '../src/domains/logistique/services/inventoryTracking.js';
 import { inventoryTrackingImportSchema,inventoryTrackingItemUpdateSchema,inventoryTrackingMovementCreateSchema } from '../src/domains/logistique/schemas/validation.js';
 
 describe('suivi du stock G5',()=>{
@@ -24,6 +24,25 @@ describe('suivi du stock G5',()=>{
   it('accepte les dates absentes du journal importé sans perdre le mouvement',()=>{
     const result=inventoryTrackingImportSchema.safeParse({sourceName:'G5-stock.xlsx',items:[{sourceRow:5,reference:'BL-OV',name:'Blouses Ouvrier',openingQuantity:52,declaredQuantity:25,inventoryQuantity:10,inventoryNote:null,unit:'piece'}],movements:[{sourceRow:8,reference:'BL-OV',occurredOn:null,movementType:'exit',quantity:2,requester:'Atelier',vehicleRegistration:null,operationLabel:null,depot:null}]});
     expect(result.success).toBe(true);
+  });
+  it('ne considère comme doublon que deux lignes strictement identiques, hors numéro de ligne',()=>{
+    const base={reference:'BL-Cl',quantity:35,movementType:'exit',occurredOn:'2025-01-07',requester:null,vehicleRegistration:null,operationLabel:null,depot:null};
+    const {kept,duplicates}=partitionStrictDuplicates([{...base,sourceRow:417},{...base,sourceRow:418}]);
+    expect(kept).toHaveLength(1);
+    expect(duplicates).toHaveLength(1);
+    expect(duplicates[0].sourceRow).toBe(418);
+
+    const differentRequester=partitionStrictDuplicates([{...base,sourceRow:417},{...base,sourceRow:420,requester:'Atelier'}]);
+    expect(differentRequester.kept).toHaveLength(2);
+    expect(differentRequester.duplicates).toHaveLength(0);
+  });
+  it('totalise les mouvements retenus par référence pour le contrôle post-import',()=>{
+    const totals=movementTotalsByReference([
+      {reference:'BL-Cl',movementType:'exit',quantity:35},
+      {reference:'bl cl',movementType:'exit',quantity:5},
+      {reference:'BL-Cl',movementType:'entry',quantity:10},
+    ]);
+    expect(totals.get('blcl')).toEqual({entries:10,exits:40});
   });
   it('valide le CRUD et exige une version pour modifier un article',()=>{
     const item={reference:'BL-OV',name:'Blouses Ouvrier',openingQuantity:52,declaredQuantity:25,inventoryQuantity:10,inventoryNote:null,unit:'piece'};
