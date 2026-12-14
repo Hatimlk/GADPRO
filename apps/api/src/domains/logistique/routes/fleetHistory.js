@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { logisticsPool,logisticsQuery } from '../../../db.js';
 import { requireLogisticsPermission } from '../middleware/authorization.js';
-import { fleetHistoryDeleteSchema,fleetHistoryEntryCreateSchema,fleetHistoryEntryUpdateSchema,fleetHistoryImportSchema,fleetHistoryListSchema,fleetHistoryVehicleCreateSchema,fleetHistoryVehicleUpdateSchema,validateBody,validateQuery } from '../schemas/validation.js';
+import { fleetHistoryAssetCreateSchema,fleetHistoryDeleteSchema,fleetHistoryEntryCreateSchema,fleetHistoryEntryUpdateSchema,fleetHistoryImportSchema,fleetHistoryListSchema,fleetHistoryVehicleCreateSchema,fleetHistoryVehicleUpdateSchema,validateBody,validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError,writeAudit } from '../services/audit.js';
+import { createFleetAsset,listPendingFleetAssets } from '../services/fleetAssetReview.js';
 import { formatFleetRegistration,normalizeFleetRegistration } from '../services/fleetHistory.js';
 import { loadRegistrationAliases, normalizeImportRegistration, parseInterventionCost, recordImportReview } from '../services/importQuality.js';
 import { z } from 'zod';
@@ -70,6 +71,19 @@ router.patch('/cost-review/:id', requireLogisticsPermission('imports.confirm'), 
     return sendDatabaseError(res, error);
   } finally { client.release(); }
 });
+
+router.get('/asset-review',requireLogisticsPermission('assets.read'),async(_req,res,next)=>{try{
+  res.json({data:await listPendingFleetAssets(logisticsPool)});
+}catch(error){next(error);}});
+
+router.post('/asset-review/:id',requireLogisticsPermission('assets.create'),validateBody(fleetHistoryAssetCreateSchema),async(req,res)=>{const client=await logisticsPool.connect();try{
+  await client.query('BEGIN');
+  const result=await createFleetAsset(client,req,{vehicleId:req.params.id,siteId:req.validated.siteId});
+  if(result.error){await client.query('ROLLBACK');return res.status(409).json({error:result.error});}
+  await writeAudit(client,req,'fleet_history.asset_created','asset',result.asset.id,null,result.asset,{vehicleId:req.params.id});
+  await client.query('COMMIT');
+  res.status(201).json(result.asset);
+}catch(error){await client.query('ROLLBACK');return sendDatabaseError(res,error);}finally{client.release();}});
 
 router.get('/',requireLogisticsPermission('assets.read'),validateQuery(fleetHistoryListSchema),async(req,res,next)=>{try{
   const {search,fleetType,vehicleId,limit}=req.validatedQuery;const params=[];const conditions=[];

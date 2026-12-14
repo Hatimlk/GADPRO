@@ -248,6 +248,7 @@ export const fleetHistoryListSchema=z.object({search:z.string().trim().max(160).
 export const fleetHistoryVehicleCreateSchema=fleetHistoryVehicleBase;
 export const fleetHistoryVehicleUpdateSchema=fleetHistoryVehicleBase.extend({version:z.coerce.number().int().positive()});
 export const fleetHistoryDeleteSchema=z.object({version:z.coerce.number().int().positive()});
+export const fleetHistoryAssetCreateSchema=z.object({siteId:z.string().uuid()});
 const fleetHistoryEntryBase=z.object({vehicleId:z.string().uuid(),occurredOn:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),driverName:nullableText(255),interventionLabel:z.string().trim().min(1).max(10000),mileage:fleetHistoryOptionalNumber,costAmount:fleetHistoryOptionalNumber,costNote:nullableText(160),observation:nullableText(10000),providerName:nullableText(500)});
 export const fleetHistoryEntryCreateSchema=fleetHistoryEntryBase;
 export const fleetHistoryEntryUpdateSchema=fleetHistoryEntryBase.extend({version:z.coerce.number().int().positive()});
