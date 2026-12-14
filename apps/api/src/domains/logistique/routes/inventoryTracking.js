@@ -3,7 +3,8 @@ import { logisticsPool,logisticsQuery } from '../../../db.js';
 import { requireLogisticsPermission } from '../middleware/authorization.js';
 import { inventoryTrackingDeleteSchema,inventoryTrackingImportSchema,inventoryTrackingItemCreateSchema,inventoryTrackingItemUpdateSchema,inventoryTrackingListSchema,inventoryTrackingMovementCreateSchema,inventoryTrackingMovementUpdateSchema,validateBody,validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError,writeAudit } from '../services/audit.js';
-import { normalizeInventoryReference, removeG5DuplicateMovements } from '../services/inventoryTracking.js';
+import { normalizeInventoryReference } from '../services/inventoryTracking.js';
+import { loadRegistrationAliases, normalizeImportRegistration, recordImportReview } from '../services/importQuality.js';
 
 const router=Router();
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,11 +23,26 @@ router.get('/',requireLogisticsPermission('stock.read'),validateQuery(inventoryT
 router.post('/import',requireLogisticsPermission('stock.manage'),validateBody(inventoryTrackingImportSchema),async(req,res)=>{const client=await logisticsPool.connect();try{
   await client.query('BEGIN');const existing=await client.query('SELECT COUNT(*)::int AS count FROM logistics_inventory_tracking_items');if(existing.rows[0].count>0){await client.query('ROLLBACK');return res.status(409).json({error:'Le suivi du stock contient déjà des données. Utilisez les fonctions d’ajout et de modification.'});}
   const {sourceName,items}=req.validated;const itemMap=new Map();let autoCreated=0;
-  const movements = removeG5DuplicateMovements(sourceName, req.validated.movements);
-  const duplicatesRemoved = req.validated.movements.length - movements.length;
+  const movements=req.validated.movements;
+  const aliases=await loadRegistrationAliases(client);
+  for (const issue of req.validated.reviewRows) {
+    await recordImportReview(client,req,{domain:'stock',sourceName,sourceSheet:issue.sourceSheet,
+      sourceRow:issue.sourceRow,rule:`Valeur non numérique · ${issue.field}`,data:issue});
+  }
+  for (const item of items.filter(item=>item.inventoryQuantity===null && item.inventoryNote)) {
+    await recordImportReview(client,req,{domain:'stock',sourceName,sourceSheet:'Etat des stocks',
+      sourceRow:item.sourceRow,rule:'Inventaire physique non numérique',data:item});
+  }
+  for (const movement of movements) {
+    if (!movement.occurredOn) await recordImportReview(client,req,{domain:'stock',sourceName,sourceSheet:'Journal entrées et sorties',
+      sourceRow:movement.sourceRow,rule:'Date absente ou invalide',data:movement});
+    const plate=normalizeImportRegistration(movement.vehicleRegistration,aliases);
+    if (plate.registration && !plate.trailer) movement.vehicleRegistration=plate.registration;
+  }
+
   for(const item of items){const normalized=normalizeInventoryReference(item.reference);const inserted=await client.query(`INSERT INTO logistics_inventory_tracking_items(reference,normalized_reference,name,opening_quantity,declared_quantity,inventory_quantity,inventory_note,unit,source_name,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING id`,[item.reference,normalized,item.name,item.openingQuantity,item.declaredQuantity,item.inventoryQuantity,item.inventoryNote,item.unit,sourceName,req.identity.id]);itemMap.set(normalized,inserted.rows[0].id);}
   for(const movement of movements){const normalized=normalizeInventoryReference(movement.reference);let itemId=itemMap.get(normalized);if(!itemId){const inserted=await client.query(`INSERT INTO logistics_inventory_tracking_items(reference,normalized_reference,name,opening_quantity,source_name,created_by,updated_by) VALUES($1,$2,$1,0,$3,$4,$4) RETURNING id`,[movement.reference,normalized,sourceName,req.identity.id]);itemId=inserted.rows[0].id;itemMap.set(normalized,itemId);autoCreated++;}await client.query(`INSERT INTO logistics_inventory_tracking_movements(item_id,occurred_on,movement_type,quantity,requester,vehicle_registration,operation_label,depot,source_name,source_row,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)`,[itemId,movement.occurredOn,movement.movementType,movement.quantity,movement.requester,movement.vehicleRegistration,movement.operationLabel,movement.depot,sourceName,movement.sourceRow,req.identity.id]);}
-  const summary = {itemCount:itemMap.size,movementCount:movements.length,autoCreated,duplicatesRemoved};
+  const summary = {itemCount:itemMap.size,movementCount:movements.length,autoCreated};
   await writeAudit(client,req,'inventory_tracking.imported','inventory_tracking_import',null,null,{sourceName,...summary});await client.query('COMMIT');res.status(201).json(summary);
 }catch(error){await client.query('ROLLBACK');return sendDatabaseError(res,error);}finally{client.release();}});
 

@@ -38,13 +38,13 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
     const assetConditions = ['a.deleted_at IS NULL'];
     const assetParams = [];
     appendAssetScope(req, assetConditions, assetParams);
-    const interventionConditions = ['i.deleted_at IS NULL'];
+    const interventionConditions = ['i.deleted_at IS NULL', 'a.deleted_at IS NULL'];
     const interventionParams = [];
     appendAssetScope(req, interventionConditions, interventionParams);
     const preventiveConditions = [];
     const preventiveParams = [];
     appendAssetScope(req, preventiveConditions, preventiveParams);
-    const operationsConditions = [];
+    const operationsConditions = ['a.deleted_at IS NULL'];
     const operationsParams = [];
     appendAssetScope(req, operationsConditions, operationsParams);
 
@@ -60,7 +60,8 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
       logisticsQuery(`SELECT
         COUNT(*) FILTER (WHERE i.status NOT IN ('closed','rejected','cancelled'))::int AS open,
         COUNT(*) FILTER (WHERE i.priority = 'critical' AND i.status NOT IN ('closed','rejected','cancelled'))::int AS critical,
-        COALESCE(SUM(i.actual_cost) FILTER (WHERE i.actual_end_at >= date_trunc('month', CURRENT_DATE)), 0) AS monthly_cost
+        COALESCE(SUM(i.actual_cost) FILTER (WHERE i.actual_end_at >= date_trunc('month', CURRENT_DATE)
+          AND i.actual_end_at < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'), 0) AS monthly_cost
         FROM logistics_maintenance_interventions i
         JOIN logistics_assets a ON a.id = i.asset_id
         WHERE ${interventionConditions.join(' AND ')}`, interventionParams),
@@ -72,11 +73,13 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
         LEFT JOIN logistics_alerts al ON al.asset_id=a.id
         ${preventiveConditions.length ? `WHERE ${preventiveConditions.join(' AND ')}` : ''}`, preventiveParams),
       logisticsQuery(`SELECT
-        (SELECT COALESCE(SUM(ft.total_amount),0) FROM logistics_fuel_transactions ft JOIN logistics_assets a ON a.id=ft.asset_id WHERE ft.occurred_at>=date_trunc('month',CURRENT_DATE)${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}) AS monthly_cost,
+        (SELECT COALESCE(SUM(ft.total_amount),0) FROM logistics_fuel_transactions ft JOIN logistics_assets a ON a.id=ft.asset_id WHERE ft.occurred_at>=date_trunc('month',CURRENT_DATE)
+          AND ft.occurred_at<date_trunc('month',CURRENT_DATE)+INTERVAL '1 month'${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}) AS monthly_cost,
         (SELECT COUNT(*)::int FROM logistics_fuel_anomalies fa JOIN logistics_fuel_transactions ft ON ft.id=fa.transaction_id JOIN logistics_assets a ON a.id=ft.asset_id WHERE fa.status='open'${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}) AS open_anomalies`, operationsParams),
       logisticsQuery(`SELECT COUNT(*)::int AS installed FROM logistics_tires t JOIN logistics_assets a ON a.id=t.current_asset_id
         WHERE t.status='installed' AND t.deleted_at IS NULL${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}`, operationsParams),
       logisticsQuery(`SELECT COUNT(*) FILTER(WHERE quantity_on_hand<=minimum_quantity)::int AS low_stock,
+        COUNT(*) FILTER(WHERE average_cost IS NULL)::int AS unvalued_stock,
         COALESCE(SUM(quantity_on_hand*average_cost),0) AS inventory_value FROM logistics_spare_parts WHERE status='active' AND deleted_at IS NULL`),
       logisticsQuery(`SELECT
         (SELECT COUNT(*) FROM logistics_quotations q JOIN logistics_maintenance_interventions i ON i.id=q.intervention_id JOIN logistics_assets a ON a.id=i.asset_id WHERE q.status='pending_approval'${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''})
@@ -109,6 +112,7 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
         installedTires: tireKpis.rows[0].installed,
         lowStockParts: stockKpis.rows[0].low_stock,
         inventoryValue: Number(stockKpis.rows[0].inventory_value),
+        unvaluedStockParts: stockKpis.rows[0].unvalued_stock,
         pendingProcurementApprovals: Number(procurementKpis.rows[0].pending_approvals),
         monthlyInvoicedCost: Number(procurementKpis.rows[0].monthly_invoiced_cost),
       },

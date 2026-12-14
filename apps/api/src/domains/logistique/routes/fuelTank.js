@@ -6,6 +6,7 @@ import { requireLogisticsPermission } from '../middleware/authorization.js';
 import { validateBody, validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError, writeAudit } from '../services/audit.js';
 import { parseFuelTankWorkbook } from '../services/fuelTank.js';
+import { loadRegistrationAliases, normalizeImportRegistration, recordImportReview } from '../services/importQuality.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('file');
@@ -59,6 +60,23 @@ router.post('/import', requireLogisticsPermission('fuel.create'), (req, res, nex
   await transaction(req, res, async client => {
     const imported = await client.query('INSERT INTO logistics_fuel_tank_import(filename) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [req.file.originalname]);
     if (!imported.rowCount) return { status: 409, body: { error: 'Le classeur initial a déjà été importé.' } };
+    const aliases = await loadRegistrationAliases(client);
+    const references = await client.query(`SELECT registration_number FROM logistics_fleet_history_vehicles
+      UNION SELECT registration_number FROM logistics_assets WHERE deleted_at IS NULL`);
+    const known = new Set(references.rows.map(row => normalizeImportRegistration(row.registration_number, aliases).registration).filter(Boolean));
+    for (const row of rows) {
+      if (!row.registration || !['dispense','station'].includes(row.kind)) continue;
+      const { registration, trailer } = normalizeImportRegistration(row.registration, aliases);
+      if (known.has(registration)) {
+        row.registration = trailer ? `${registration} // ${trailer}` : registration;
+      } else if (/\d{4,5}[\s-]*[a-z]/i.test(row.registration)) {
+        await recordImportReview(client, req, {
+          domain: 'cuve', sourceName: req.file.originalname, sourceSheet: row.source_sheet,
+          sourceRow: row.source_row, rule: 'Immatriculation inconnue ou ambiguë',
+          data: { registrationNumber: row.registration, day: row.day, liters: row.liters, trailer },
+        });
+      }
+    }
     await client.query(`INSERT INTO logistics_fuel_tank_entries
       (kind, day, liters, pump, beneficiary, vehicle, registration, km_start, km_end, unit_price, source_amount, source_balance, adjustment, note, source_sheet, source_row)
       SELECT kind, day, liters, pump, beneficiary, vehicle, registration, km_start, km_end, unit_price, source_amount, source_balance, coalesce(adjustment,0), note, source_sheet, source_row

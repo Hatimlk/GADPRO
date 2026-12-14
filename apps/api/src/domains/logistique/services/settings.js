@@ -1,4 +1,5 @@
 export const logisticsSettingDefinitions = Object.freeze({
+  'imports.intervention_cost_review_threshold': { type: 'integer', minimum: 1, maximum: 100000000 },
   'alerts.document_expiry_days': { type: 'integer', minimum: 1, maximum: 365 },
   'alerts.driver_license_expiry_days': { type: 'integer', minimum: 1, maximum: 365 },
   'alerts.low_stock_enabled': { type: 'boolean' },

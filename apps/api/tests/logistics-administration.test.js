@@ -3,7 +3,11 @@ import { auditListSchema,moduleSettingUpdateSchema } from '../src/domains/logist
 import { logisticsSettingDefinitions,settingsMap,validateLogisticsSetting } from '../src/domains/logistique/services/settings.js';
 
 describe('paramètres Logistique',()=>{
-  it('déclare les cinq paramètres administrables',()=>expect(Object.keys(logisticsSettingDefinitions)).toHaveLength(5));
+  it('valide le plafond de revue des coûts',()=>{
+    const key='imports.intervention_cost_review_threshold';
+    expect(validateLogisticsSetting(key,100000)).toMatchObject({success:true});
+    expect(validateLogisticsSetting(key,0)).toMatchObject({success:false});
+  });
   it('accepte un préavis entier borné',()=>expect(validateLogisticsSetting('alerts.document_expiry_days',45)).toEqual({success:true,value:45}));
   it('refuse un préavis hors limites',()=>expect(validateLogisticsSetting('alerts.driver_license_expiry_days',366).success).toBe(false));
   it('refuse un type incompatible',()=>expect(validateLogisticsSetting('alerts.low_stock_enabled',1).success).toBe(false));

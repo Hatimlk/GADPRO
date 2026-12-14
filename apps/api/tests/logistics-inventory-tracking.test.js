@@ -1,15 +1,17 @@
 import { describe,expect,it } from 'vitest';
-import { inventoryBalance,normalizeInventoryReference,removeG5DuplicateMovements } from '../src/domains/logistique/services/inventoryTracking.js';
+import { inventoryBalance,normalizeInventoryReference } from '../src/domains/logistique/services/inventoryTracking.js';
 import { inventoryTrackingImportSchema,inventoryTrackingItemUpdateSchema,inventoryTrackingMovementCreateSchema } from '../src/domains/logistique/schemas/validation.js';
 
 describe('suivi du stock G5',()=>{
-  it('ignore la ligne en double confirmée et conserve les autres sorties identiques',()=>{
-    const movement = { reference: 'BL-Cl', quantity: 35, movementType: 'exit', occurredOn: '2026-01-07', requester: 'NAOUFAL' };
-    const rows = [417, 418, 419].map(sourceRow => ({ ...movement, sourceRow }));
-    expect(removeG5DuplicateMovements('G5-2025-de-Suivi-Stock.xlsx', rows).map(row => row.sourceRow)).toEqual([417, 419]);
-    expect(removeG5DuplicateMovements('autre.xlsx', rows)).toEqual(rows);
-    const changed = [rows[0], { ...rows[1], requester: 'Autre demandeur' }];
-    expect(removeG5DuplicateMovements('G5-2025-de-Suivi-Stock.xlsx', changed)).toEqual(changed);
+  it('conserve les sorties identiques dont la ligne source diffère',()=>{
+    const movement = { reference: 'BL-Cl', quantity: 35, movementType: 'exit', occurredOn: '2025-01-07',
+      requester: null, vehicleRegistration: null, operationLabel: null, depot: null };
+    const items = [{ sourceRow:7,reference:'BL-Cl',name:'Blouses Client',openingQuantity:414,
+      declaredQuantity:965,inventoryQuantity:183,inventoryNote:null,unit:'piece' }];
+    const movements = [417,418].map(sourceRow=>({...movement,sourceRow}));
+    const payload = inventoryTrackingImportSchema.parse({ sourceName:'G5-2025-de-Suivi-Stock.xlsx',items,movements });
+    expect(payload.movements).toHaveLength(2);
+    expect(inventoryBalance(414,1342,721+payload.movements.reduce((out,row)=>out+row.quantity,0))).toBe(965);
   });
   it('normalise les variantes de référence',()=>{
     expect(normalizeInventoryReference(' Fl-H-mo-div-mc 473 ')).toBe('flhmodivmc473');

@@ -31,7 +31,7 @@ router.get('/overview', requireLogisticsPermission('reports.read'), validateQuer
     const assetScope=scopedFilter(req,req.validatedQuery,{includePeriod:false});
     const endExclusive=`($2::date + INTERVAL '1 day')`;
     const [assets,maintenance,fuel,tires,monthly,providers,topAssets]=await Promise.all([
-      logisticsQuery(`SELECT COUNT(*)::int AS count FROM logistics_assets a WHERE ${assetScope.where} AND a.status NOT IN ('sold','decommissioned')`,assetScope.params),
+      logisticsQuery(`SELECT COUNT(*)::int AS count FROM logistics_assets a WHERE ${assetScope.where} AND a.status NOT IN ('sold','decommissioned','inventory_review')`,assetScope.params),
       logisticsQuery(`SELECT COALESCE(SUM(i.actual_cost),0) AS cost,COALESCE(SUM(i.downtime_hours),0) AS downtime_hours,
         COUNT(*) FILTER(WHERE i.maintenance_kind='preventive')::int AS preventive,
         COUNT(*) FILTER(WHERE i.maintenance_kind='corrective')::int AS corrective

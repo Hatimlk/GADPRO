@@ -7,6 +7,9 @@ export async function writeAudit(client, req, action, entityType, entityId, befo
 }
 
 export function sendDatabaseError(res, error) {
+  if (error.code==='P0001' && error.message==='Article transféré. Utilisez le stock natif pour les modifications.') {
+    return res.status(409).json({ error:error.message, code:'STOCK_SOURCE_TRANSFERRED' });
+  }
   if (error.code === '23505') return res.status(409).json({ error: 'Une fiche portant cette référence existe déjà.', code: 'DUPLICATE_RECORD' });
   if (['23503', '23514', '22P02'].includes(error.code)) return res.status(400).json({ error: 'Référence ou valeur métier invalide.', code: 'INVALID_REFERENCE' });
   console.error(error);

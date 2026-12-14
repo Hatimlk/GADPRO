@@ -1,19 +1,42 @@
 import { isSiteAllowed } from '../middleware/authorization.js';
 import { writeAudit } from './audit.js';
+import { normalizeImportRegistration } from './importQuality.js';
+import { canonicalProviderName } from './providerNames.js';
+import { applyHistoricalInvoice, applyHistoricalProvider, canImportHistoricalProviders, invoiceKey, loadHistoricalInvoiceReferences, resolveHistoricalInvoice } from './historicalInvoices.js';
 
 const toMap=(rows,key)=>new Map(rows.map(row=>[String(row[key]).trim().toLowerCase(),row]));
 const lookup=(map,value)=>value?map.get(String(value).trim().toLowerCase()):null;
-export const extendedImportTypes=new Set(['drivers','providers','maintenance_history']);
+export const extendedImportTypes=new Set(['drivers','providers','maintenance_history','historical_invoices','historical_providers']);
 
 export async function loadExtendedImportReferences(client,type){
+  if(type==='historical_invoices')return loadHistoricalInvoiceReferences(client);
+  if(type==='historical_providers'){
+    const {rows}=await client.query('SELECT id,supplier_code,company_name FROM logistics_service_providers WHERE deleted_at IS NULL');
+    return {providers:rows};
+  }
   if(type==='drivers'){const result=await client.query('SELECT id,employee_identifier,professional_email FROM logistics_drivers WHERE deleted_at IS NULL');return{duplicates:toMap(result.rows,'employee_identifier'),emails:toMap(result.rows.filter(row=>row.professional_email),'professional_email')};}
-  if(type==='providers'){const[providers,specialties]=await Promise.all([client.query('SELECT id,supplier_code,company_name FROM logistics_service_providers WHERE deleted_at IS NULL'),client.query('SELECT id,code FROM logistics_specialties WHERE active=true')]);return{duplicates:toMap(providers.rows,'supplier_code'),names:toMap(providers.rows,'company_name'),specialties:toMap(specialties.rows,'code')};}
-  const[assets,providers,interventions]=await Promise.all([client.query('SELECT id,fleet_number,site_id,department_id FROM logistics_assets WHERE deleted_at IS NULL'),client.query('SELECT id,supplier_code FROM logistics_service_providers WHERE deleted_at IS NULL'),client.query('SELECT id,reference FROM logistics_maintenance_interventions WHERE deleted_at IS NULL')]);return{assets:toMap(assets.rows,'fleet_number'),providers:toMap(providers.rows,'supplier_code'),duplicates:toMap(interventions.rows,'reference')};
+  if(type==='providers'){const[providers,specialties]=await Promise.all([client.query('SELECT id,supplier_code,company_name FROM logistics_service_providers WHERE deleted_at IS NULL'),client.query('SELECT id,code FROM logistics_specialties WHERE active=true')]);return{duplicates:toMap(providers.rows,'supplier_code'),names:toMap(providers.rows.map(row=>({...row,canonical_name:canonicalProviderName(row.company_name)})),'canonical_name'),specialties:toMap(specialties.rows,'code')};}
+  const[assets,providers,interventions]=await Promise.all([client.query('SELECT id,fleet_number,registration_number,site_id,department_id FROM logistics_assets WHERE deleted_at IS NULL'),client.query('SELECT id,supplier_code FROM logistics_service_providers WHERE deleted_at IS NULL'),client.query('SELECT id,reference FROM logistics_maintenance_interventions WHERE deleted_at IS NULL')]);const registrations=new Map();
+  for(const row of assets.rows){
+    const {registration}=normalizeImportRegistration(row.registration_number);
+    if(registration) registrations.set(registration,registrations.has(registration)?null:row.fleet_number);
+  }
+  return{assets:toMap(assets.rows,'fleet_number'),registrations,providers:toMap(providers.rows,'supplier_code'),duplicates:toMap(interventions.rows,'reference')};
 }
 
-export function extendedImportBusinessKey(type,row){if(type==='drivers')return String(row.employeeIdentifier||'').toLowerCase();if(type==='providers')return String(row.supplierCode||'').toLowerCase();return String(row.reference||'').toLowerCase();}
+export function extendedImportBusinessKey(type,row){if(type==='historical_invoices')return row.providerName&&row.invoiceNumber?invoiceKey(row.providerName,row.invoiceNumber):null;if(type==='drivers')return String(row.employeeIdentifier||'').toLowerCase();if(type==='providers'||type==='historical_providers')return String(row.supplierCode||'').toLowerCase();return String(row.reference||'').toLowerCase();}
 
 export function resolveExtendedImportRow(type,row,refs,req){
+  if(type==='historical_invoices')return resolveHistoricalInvoice(row,refs,req);
+  if(type==='historical_providers'){
+    const key=canonicalProviderName(row.companyName).toLowerCase();
+    const matching=refs.providers.filter(provider=>canonicalProviderName(provider.company_name).toLowerCase()===key);
+    const codeOwner=refs.providers.find(provider=>provider.supplier_code.toLowerCase()===String(row.supplierCode).toLowerCase());
+    const errors=[];
+    if(!canImportHistoricalProviders(req))errors.push('Création de fournisseurs non autorisée.');
+    if(matching.length>1||codeOwner&&codeOwner.id!==matching[0]?.id)errors.push('Identité fournisseur ambiguë.');
+    return {errors,resolved:{},duplicateId:matching[0]?.id??null};
+  }
   const errors=[];const resolved={};let duplicateId=null;
   if(type==='drivers'){const duplicate=lookup(refs.duplicates,row.employeeIdentifier);const emailOwner=lookup(refs.emails,row.professionalEmail);duplicateId=duplicate?.id||null;if(emailOwner&&emailOwner.id!==duplicateId)errors.push('Cet e-mail professionnel appartient déjà à un autre conducteur.');}
   else if(type==='providers'){const duplicate=lookup(refs.duplicates,row.supplierCode);const nameOwner=lookup(refs.names,row.companyName);duplicateId=duplicate?.id||null;if(nameOwner&&nameOwner.id!==duplicateId)errors.push('Cette raison sociale appartient déjà à un autre prestataire.');const specialties=row.specialtyCodes.map(code=>lookup(refs.specialties,code));const missing=row.specialtyCodes.filter((_code,index)=>!specialties[index]);if(missing.length)errors.push(`Spécialités inconnues ou inactives : ${missing.join(', ')}.`);resolved.specialtyIds=specialties.filter(Boolean).map(item=>item.id);}
@@ -25,6 +48,8 @@ async function replaceLicenseCategories(client,driverId,categories,userId){await
 async function replaceProviderSpecialties(client,providerId,specialtyIds,userId){await client.query('DELETE FROM logistics_provider_specialties WHERE provider_id=$1',[providerId]);for(const specialtyId of specialtyIds)await client.query('INSERT INTO logistics_provider_specialties(provider_id,specialty_id,created_by) VALUES($1,$2,$3)',[providerId,specialtyId,userId]);}
 
 export async function applyExtendedImportRow(client,req,type,v,action,duplicateId){
+  if(type==='historical_invoices')return applyHistoricalInvoice(client,req,v,action);
+  if(type==='historical_providers')return applyHistoricalProvider(client,req,v,action);
   if(type==='drivers'){
     if(action==='update'){const before=(await client.query('SELECT * FROM logistics_drivers WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[duplicateId])).rows[0];if(!before)throw new Error('Conducteur doublon introuvable.');const result=await client.query(`UPDATE logistics_drivers SET full_name=$1,employee_status=$2,professional_phone=$3,professional_email=$4,license_expiry_date=$5,notes=$6,active=$7,updated_at=NOW(),updated_by=$8,version=version+1 WHERE id=$9 RETURNING *`,[v.fullName,v.employeeStatus,v.professionalPhone,v.professionalEmail,v.licenseExpiryDate,v.notes,v.employeeStatus==='active',req.identity.id,duplicateId]);await replaceLicenseCategories(client,duplicateId,v.licenseCategories,req.identity.id);await writeAudit(client,req,'driver.import_updated','driver',duplicateId,before,result.rows[0]);return duplicateId;}
     const result=await client.query(`INSERT INTO logistics_drivers(employee_identifier,full_name,employee_status,professional_phone,professional_email,license_expiry_date,notes,active,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) RETURNING *`,[v.employeeIdentifier,v.fullName,v.employeeStatus,v.professionalPhone,v.professionalEmail,v.licenseExpiryDate,v.notes,v.employeeStatus==='active',req.identity.id]);await replaceLicenseCategories(client,result.rows[0].id,v.licenseCategories,req.identity.id);await writeAudit(client,req,'driver.import_created','driver',result.rows[0].id,null,result.rows[0]);return result.rows[0].id;

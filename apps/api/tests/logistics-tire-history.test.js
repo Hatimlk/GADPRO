@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
+import { canReadFullTireHistory, parseHistoricalTireWorkbook, planTireHistory } from '../src/domains/logistique/services/historicalTires.js';
+
+function fixture(){
+  const book=XLSX.utils.book_new();
+  const sheet=XLSX.utils.aoa_to_sheet([
+    ['Inventaire'],
+    ['IMMAT','DATE ','NATURE DES TRAVAUX A FAIRE','MARQUE','NUMERO DE SERIE','EMPLACEMENT','VALEUR','Référence'],
+    ['23980-A-34','02/12/2026','changement par nouveau','MICHELIN','0012','AV PORTEUR D',1750,'315/80 R22.5'],
+    ['23980-A-34','03/12/2026','changement','MICHELIN','0012','AR/D PLATEAU',500,''],
+    ['23980-A-34','31/02/2026','changement','MICHELIN',null,'AV/G',null,''],
+    ['23980-A-34','04/12/2026','changement jante','MICHELIN','J012','AR',null,''],
+  ]);
+  sheet.B6={t:'n',v:46361,f:'1+46360',z:'dd/mm/yyyy'};
+  XLSX.utils.book_append_sheet(book,sheet,'Suivi Pneus');
+  return XLSX.write(book,{bookType:'xlsx',type:'buffer'});
+}
+
+const refs={assets:[{id:'truck',registration_number:'23980-A-34'}],tires:[],aliases:{},today:'2026-12-14'};
+describe('reprise des historiques de pneumatiques',()=>{
+  it('préserve les coordonnées et le numéro avec ses zéros initiaux',()=>{
+    const rows=parseHistoricalTireWorkbook(fixture());
+    expect(rows.map(row=>row.data.row)).toEqual([3,4,5,6]);
+    expect(rows[0].data.serial).toBe('0012');
+    expect(rows[0].day).toBe('2026-12-02');
+    expect(rows[2].day).toBeNull();
+    expect(rows[3].formulas).toEqual(['date']);
+  });
+
+  it('sépare un montage de plateau de celui du tracteur et traite les événements hors pneus',()=>{
+    const plan=planTireHistory({...refs,rows:parseHistoricalTireWorkbook(fixture())});
+    expect(plan[0]).toMatchObject({assetId:'truck',serial:'0012',size:'315/80R22.5',sourceAmount:1750,blocked:false});
+    expect(plan[1]).toMatchObject({assetId:null,serial:'0012',size:null});
+    expect(plan[1].issues).toContain('Semi-remorque à rattacher');
+    expect(plan[2].issues).toContain('Numéro de série absent');
+    expect(plan[3].blocked).toBe(true);
+  });
+
+  it('détecte une ligne reprise puis corrigée dans le fichier avant tout réimport',()=>{
+    const rows=parseHistoricalTireWorkbook(fixture());
+    const [first]=planTireHistory({...refs,rows});
+    const existing=[{historical_key:first.key,historical_data:{signature:first.signature}}];
+    expect(planTireHistory({...refs,rows,existing})[0]).toMatchObject({duplicate:true,signature:first.signature});
+    rows[0].data.amount='9999';
+    expect(planTireHistory({...refs,rows,existing})[0].issues).toContain('Ligne source modifiée depuis la reprise');
+  });
+
+  it('réserve les historiques non rattachés aux périmètres globaux',()=>{
+    expect(canReadFullTireHistory({moduleAccess:{permissions:['tires.read'],data_scope:{allSites:false,siteIds:['site']}}})).toBe(false);
+    expect(canReadFullTireHistory({moduleAccess:{permissions:['tires.read'],data_scope:{departmentIds:[]}}})).toBe(false);
+    expect(canReadFullTireHistory({moduleAccess:{permissions:['*']}})).toBe(true);
+  });
+});

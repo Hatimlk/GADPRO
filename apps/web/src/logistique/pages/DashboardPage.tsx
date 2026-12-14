@@ -7,7 +7,7 @@ type Bootstrap = {
   permissions: string[];
   dataScope: Record<string, unknown>;
   foundation: { sites: number; assetCategories: number; schemaVersion: string | null; migratedAt: string | null };
-  kpis: { assetsTotal: number; assetsAvailable: number; assetsUnavailable: number; openInterventions: number; criticalInterventions: number; monthlyMaintenanceCost: number; overdueMaintenance: number; openAlerts: number; monthlyFuelCost: number; openFuelAnomalies: number; installedTires: number; lowStockParts: number; inventoryValue: number; pendingProcurementApprovals:number; monthlyInvoicedCost:number };
+  kpis: { assetsTotal: number; assetsAvailable: number; assetsUnavailable: number; openInterventions: number; criticalInterventions: number; monthlyMaintenanceCost: number; overdueMaintenance: number; openAlerts: number; monthlyFuelCost: number; openFuelAnomalies: number; installedTires: number; lowStockParts: number; inventoryValue: number; unvaluedStockParts: number; pendingProcurementApprovals:number; monthlyInvoicedCost:number };
 };
 type AnalyticsSnapshot = { summary: { trackedOperatingCost: number; availabilityRate: number | null; downtimeHours: number } };
 
@@ -58,7 +58,7 @@ export default function DashboardPage() {
         <FoundationCard icon={Activity} label="Signaux carburant" value={String(data.kpis.openFuelAnomalies)} />
         <FoundationCard icon={Truck} label="Pneus installés" value={String(data.kpis.installedTires)} />
         <FoundationCard icon={Shapes} label="Pièces en stock bas" value={String(data.kpis.lowStockParts)} />
-        <FoundationCard icon={CircleDollarSign} label="Valeur du stock" value={`${data.kpis.inventoryValue.toLocaleString('fr-FR')} DH`} />
+        <FoundationCard icon={CircleDollarSign} label={data.kpis.unvaluedStockParts ? "Valeur du stock valorisé" : "Valeur du stock"} value={`${data.kpis.inventoryValue.toLocaleString('fr-FR')} DH`} />
         <FoundationCard icon={FileText} label="Approbations achats en attente" value={String(data.kpis.pendingProcurementApprovals)} />
         <FoundationCard icon={CircleDollarSign} label="Factures validées du mois" value={`${data.kpis.monthlyInvoicedCost.toLocaleString('fr-FR')} DH`} />
       </section>
