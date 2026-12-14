@@ -1,10 +1,43 @@
 import { Router } from 'express';
 import { logisticsPool,logisticsQuery } from '../../../db.js';
 import { isSiteAllowed,requireLogisticsPermission } from '../middleware/authorization.js';
-import { sparePartCreateSchema,sparePartListSchema,sparePartUpdateSchema,stockInitialValuationSchema,validateBody,validateQuery } from '../schemas/validation.js';
+import { nativeStockReviewConfirmSchema,sparePartCreateSchema,sparePartListSchema,sparePartUpdateSchema,stockInitialValuationSchema,validateBody,validateQuery } from '../schemas/validation.js';
 import { sendDatabaseError,writeAudit } from '../services/audit.js';
+import { applyStockHistoryPlan,approveStockReferences,loadStockHistoryPlan } from '../services/nativeStockHistory.js';
 
 const router=Router();const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;router.param('id',(req,res,next,value)=>UUID.test(value)?next():res.status(400).json({error:'Identifiant invalide.'}));
+
+router.get('/native-stock-review',requireLogisticsPermission('stock.read'),async(_req,res,next)=>{try{
+  const plan=await loadStockHistoryPlan(logisticsPool,null);
+  res.json({data:plan.filter(row=>row.problem!=='Déjà repris').map(row=>({
+    reference:row.item.reference,name:row.item.name,problem:row.problem,balance:row.balance,
+    countedBalance:row.countedBalance,physicalDifference:row.physicalDifference,undated:row.undated,
+    movementCount:row.rows.length,
+  }))});
+}catch(error){next(error);}});
+
+router.post('/native-stock-review/confirm',requireLogisticsPermission('stock.manage'),validateBody(nativeStockReviewConfirmSchema),async(req,res)=>{
+  const client=await logisticsPool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query('LOCK TABLE logistics_inventory_tracking_items,logistics_inventory_tracking_movements IN SHARE MODE');
+    await client.query('LOCK TABLE logistics_spare_parts IN SHARE ROW EXCLUSIVE MODE');
+    const approved=approveStockReferences([req.validated]);
+    const plan=await loadStockHistoryPlan(client,approved);
+    const target=plan.find(row=>row.unit===req.validated.unit);
+    if(!target||target.problem){
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:target?.problem??'Référence introuvable dans le stock G5.'});
+    }
+    const totals=await applyStockHistoryPlan(client,req,plan);
+    if(!totals.articles){
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'Création impossible pour cette référence.'});
+    }
+    await client.query('COMMIT');
+    res.status(201).json(totals);
+  }catch(error){await client.query('ROLLBACK');return sendDatabaseError(res,error);}finally{client.release();}
+});
 router.patch('/:id/initial-valuation',requireLogisticsPermission('stock.adjust'),validateBody(stockInitialValuationSchema),async(req,res)=>{
   const client=await logisticsPool.connect();
   try{

@@ -190,6 +190,7 @@ export const stockInitialValuationSchema=z.object({
   reason:z.string().trim().min(3).max(2000),
   version:z.number().int().positive(),
 });
+export const nativeStockReviewConfirmSchema=z.object({reference:z.string().trim().min(1).max(120),unit:z.enum(['piece','liter','kg','meter','set'])});
 
 const procurementItemSchema=z.object({description:z.string().trim().min(2).max(500),itemType:z.enum(['part','labor','service','other']),sparePartId:nullableUuid,quantity:z.coerce.number().positive(),unitPrice:nonNegative,taxRate:z.coerce.number().min(0).max(100).optional().default(0)}).superRefine((value,context)=>{if(value.itemType!=='part'&&value.sparePartId)context.addIssue({code:z.ZodIssueCode.custom,path:['sparePartId'],message:'Une pièce ne peut être liée qu’à une ligne de type pièce.'});});
 export const quotationCreateSchema=z.object({providerId:z.string().uuid(),interventionId:z.string().uuid(),providerReference:nullableText(120),quotationDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),validityDate:nullableDate,notes:nullableText(5000),items:z.array(procurementItemSchema).min(1).max(100)}).superRefine((value,context)=>{if(value.validityDate&&value.validityDate<value.quotationDate)context.addIssue({code:z.ZodIssueCode.custom,path:['validityDate'],message:'La validité doit être postérieure à la date du devis.'});});
