@@ -103,13 +103,15 @@ export default function App() {
     <Route element={<LogisticsGate />}><Route path="/logistique" element={<LogisticsLayout />}>
       <Route index element={<LogisticsDashboard />} />
       <Route path="rapports" element={<LogisticsReports />} />
-      <Route path="parc" element={<LogisticsAssets group="vehicles" />} />
       <Route path="parc/:id" element={<LogisticsAssetDetail />} />
-      <Route path="equipements" element={<LogisticsAssets group="equipment" />} />
       <Route path="equipements/:id" element={<LogisticsAssetDetail />} />
+      <Route element={<LogisticsSectionTabs section="parc" />}>
+        <Route path="parc" element={<LogisticsAssets group="vehicles" />} />
+        <Route path="etat-parc" element={<LogisticsFleetHistory />} />
+        <Route path="equipements" element={<LogisticsAssets group="equipment" />} />
+      </Route>
       <Route path="conducteurs" element={<LogisticsDrivers />} />
       <Route path="affectations" element={<LogisticsAssignments />} />
-      <Route path="etat-parc" element={<LogisticsFleetHistory />} />
       <Route path="interventions" element={<LogisticsInterventions />} />
       <Route path="interventions/:id" element={<LogisticsInterventionDetail />} />
       <Route path="preventif" element={<LogisticsPreventive />} />

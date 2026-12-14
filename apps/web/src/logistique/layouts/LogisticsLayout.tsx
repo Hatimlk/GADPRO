@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle, BarChart3, Bell, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2,
-  FileText, Fuel, Gauge, History, LayoutDashboard, LogOut, Menu, PackageOpen, ReceiptText, Settings, Droplets,
+  FileText, Fuel, History, LayoutDashboard, LogOut, Menu, PackageOpen, ReceiptText, Settings, Droplets,
   ShieldCheck, Truck, Upload, UserRound, UsersRound, Warehouse, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../../lib/AppContext';
@@ -24,9 +24,7 @@ const groups: NavGroup[] = [
     { to: '/logistique/rapports', label: 'Rapports & analyses', icon: BarChart3, permission: 'reports.read' },
   ] },
   { label: 'Gestion du parc', items: [
-    { to: '/logistique/parc', label: 'Véhicules', icon: Truck, permission: 'assets.read' },
-    { to: '/logistique/etat-parc', label: 'État du parc', icon: History, permission: 'assets.read' },
-    { to: '/logistique/equipements', label: 'Engins & équipements', icon: Gauge, permission: 'assets.read' },
+    sectionItem('parc', Truck),
     { to: '/logistique/conducteurs', label: 'Conducteurs', icon: UserRound, permission: 'drivers.read' },
     { to: '/logistique/affectations', label: 'Affectations', icon: UsersRound, permission: 'assets.read' },
   ] },

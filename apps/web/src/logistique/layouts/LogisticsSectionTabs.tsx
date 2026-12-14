@@ -2,6 +2,13 @@ import { Navigate, NavLink, Outlet } from 'react-router-dom';
 import { useApp } from '../../lib/AppContext';
 
 export const logisticsSections = {
+  parc: {
+    label: 'Parc', permission: 'assets.read', tabs: [
+      { path: '/logistique/parc', label: 'Véhicules' },
+      { path: '/logistique/etat-parc', label: 'État du parc' },
+      { path: '/logistique/equipements', label: 'Engins & équipements' },
+    ],
+  },
   fuel: {
     label: 'Carburant', permission: 'fuel.read', tabs: [
       { path: '/logistique/suivi-carburant', label: 'Suivi mensuel' },
