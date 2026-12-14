@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { format } from 'date-fns';
 import { useApp } from '../../lib/AppContext';
+import { DatePicker } from '../../components/DatePicker';
 import { logisticsApi } from '../services/api';
 
 const endpoint = '/fuel-tank';
@@ -20,7 +22,6 @@ type Result = { month: string | null; months: string[]; entries: Entry[]; closin
 type Editor = { id?: string; version?: number; kind: Exclude<Kind, 'reading'>; day: string; values: Partial<Record<InputKey, string>> };
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 const display = (value: number | string | null, suffix = '') => value === null ? '—' : `${number.format(Number(value))}${suffix}`;
-const monthLabel = (month: string) => month === 'undated' ? 'Date non renseignée' : new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01`));
 const dateLabel = (day: string | null) => day?.split('-').reverse().join('/') ?? '—';
 const button = 'rounded-xl border bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50';
 const primary = 'rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
@@ -83,7 +84,10 @@ export default function FuelTankPage() {
   ];
   return <div className="mx-auto max-w-7xl space-y-5 pb-10">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <h1 className="text-3xl font-black">Suivi de la cuve G5</h1>
+      <div>
+        <h1 className="text-3xl font-black">Suivi de la cuve G5</h1>
+        <p className="mt-1 text-sm text-slate-500">Suivez les livraisons, distributions et le niveau de carburant de la cuve.</p>
+      </div>
       <div className="flex flex-wrap gap-2">
         {data && !data.imported && canCreate && <label className={button}>
           Importer le journal Excel <input type="file" accept=".xlsx" disabled={busy} className="ml-2 max-w-52 text-xs" onChange={event => {
@@ -104,10 +108,29 @@ export default function FuelTankPage() {
     {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
     {data && <>
       <div className="flex flex-wrap gap-2">
-        <select aria-label="Mois" className="field" value={month || data.month || ''} onChange={event => setMonth(event.target.value)}>
-          {!data.months.length && <option value="">Aucune période</option>}
-          {data.months.map(value => <option key={value} value={value}>{monthLabel(value)}</option>)}
-        </select>
+        {(() => {
+          const dated = data.months.filter(value => value !== 'undated').sort();
+          const years = Array.from(new Set(dated.map(value => value.slice(0, 4)))).sort((a, b) => b.localeCompare(a));
+          const hasUndated = data.months.includes('undated');
+          const current = month || data.month || '';
+          const currentYear = current === 'undated' ? 'undated' : current ? current.slice(0, 4) : years[0] ?? (hasUndated ? 'undated' : '');
+          const monthsInYear = dated.filter(value => value.slice(0, 4) === currentYear);
+          const monthName = (value: string) => new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' }).format(new Date(`${value}-01`));
+          return <>
+            <select aria-label="Année" className="field capitalize" value={currentYear} onChange={event => {
+              const year = event.target.value;
+              if (year === 'undated') { setMonth('undated'); return; }
+              setMonth(dated.find(value => value.slice(0, 4) === year) ?? '');
+            }}>
+              {!years.length && !hasUndated && <option value="">Aucune période</option>}
+              {years.map(year => <option key={year} value={year}>{year}</option>)}
+              {hasUndated && <option value="undated">Non daté</option>}
+            </select>
+            {currentYear !== 'undated' && monthsInYear.length > 0 && <select aria-label="Mois" className="field capitalize" value={current && current !== 'undated' ? current : monthsInYear[0]} onChange={event => setMonth(event.target.value)}>
+              {monthsInYear.map(value => <option key={value} value={value}>{monthName(value)}</option>)}
+            </select>}
+          </>;
+        })()}
         <select aria-label="Type de mouvement" className="field" value={kind} onChange={event => setKind(event.target.value as Kind | '')}>
           <option value="">Tous les mouvements</option>
           {Object.entries(kinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -149,7 +172,7 @@ export default function FuelTankPage() {
         {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <label>Type<select className="field block w-full" value={editor.kind} onChange={event => setEditor({ ...editor, kind: event.target.value as Editor['kind'] })}>{Object.entries(kinds).filter(([key]) => key !== 'reading').map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          <label>Date<input className="field block w-full" type="date" required={!editor.id} value={editor.day} onChange={event => setEditor({ ...editor, day: event.target.value })} /></label>
+          <div className="mt-1"><DatePicker label="Date" value={editor.day ? new Date(`${editor.day}T12:00:00`) : null} onChange={date => setEditor({ ...editor, day: format(date, 'yyyy-MM-dd') })} /></div>
           {inputs.map(([key, label, type]) => <label key={key}>{label}<input className="field block w-full" type={type} min={type === 'number' ? (key === 'liters' ? '0.001' : '0') : undefined} step={type === 'number' ? 'any' : undefined} required={key === 'liters'} value={editor.values[key] ?? ''} onChange={event => setEditor({ ...editor, values: { ...editor.values, [key]: event.target.value } })} /></label>)}
         </div>
         <div className="mt-4 flex justify-end gap-2"><button type="button" className={button} onClick={() => setEditor(undefined)}>Annuler</button><button className={primary} disabled={busy}>Enregistrer</button></div>

@@ -48,7 +48,7 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
     const operationsParams = [];
     appendAssetScope(req, operationsConditions, operationsParams);
 
-    const [sites, categories, migration, assetKpis, interventionKpis, preventiveKpis, fuelKpis, tireKpis, stockKpis, procurementKpis] = await Promise.all([
+    const [sites, categories, migration, assetKpis, interventionKpis, preventiveKpis, fuelKpis, tireKpis, stockKpis, procurementKpis, oilChangeKpis, documentKpis] = await Promise.all([
       logisticsQuery('SELECT COUNT(*)::int AS count FROM logistics_sites WHERE active=true AND deleted_at IS NULL'),
       logisticsQuery('SELECT COUNT(*)::int AS count FROM logistics_asset_categories WHERE active=true AND deleted_at IS NULL'),
       logisticsQuery('SELECT version,applied_at FROM schema_migrations ORDER BY version DESC LIMIT 1'),
@@ -86,6 +86,13 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
         +(SELECT COUNT(*) FROM logistics_purchase_orders po JOIN logistics_maintenance_interventions i ON i.id=po.intervention_id JOIN logistics_assets a ON a.id=i.asset_id WHERE po.status='pending_approval'${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''})
         +(SELECT COUNT(*) FROM logistics_invoices inv JOIN logistics_maintenance_interventions i ON i.id=inv.intervention_id JOIN logistics_assets a ON a.id=i.asset_id WHERE inv.status='pending_validation'${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}) AS pending_approvals,
         (SELECT COALESCE(SUM(inv.total_amount),0) FROM logistics_invoices inv JOIN logistics_maintenance_interventions i ON i.id=inv.intervention_id JOIN logistics_assets a ON a.id=i.asset_id WHERE inv.status='validated' AND inv.validated_at>=date_trunc('month',CURRENT_DATE)${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}) AS monthly_invoiced_cost`,operationsParams),
+      logisticsQuery(`SELECT COUNT(*)::int AS due FROM logistics_oil_change_tracking o JOIN logistics_assets a ON a.id=o.asset_id
+        WHERE (CASE WHEN o.manual_status IS NOT NULL THEN 'out_of_service' WHEN o.next_service_mileage-o.current_mileage<=0 THEN 'urgent'
+          WHEN o.next_service_mileage-o.current_mileage<=o.alert_threshold_km THEN 'planned' ELSE 'ok' END) IN ('urgent','planned')
+          ${operationsConditions.length ? ` AND ${operationsConditions.join(' AND ')}` : ''}`,operationsParams),
+      logisticsQuery(`SELECT COUNT(*)::int AS due FROM logistics_documents d LEFT JOIN logistics_assets a ON d.entity_type='asset' AND a.id=d.entity_id
+        WHERE d.deleted_at IS NULL AND d.expires_at IS NOT NULL AND d.expires_at<=CURRENT_DATE+30
+          AND (d.entity_type<>'asset' OR (${operationsConditions.join(' AND ')}))`,operationsParams),
     ]);
     res.json({
       module: 'logistique',
@@ -115,6 +122,8 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
         unvaluedStockParts: stockKpis.rows[0].unvalued_stock,
         pendingProcurementApprovals: Number(procurementKpis.rows[0].pending_approvals),
         monthlyInvoicedCost: Number(procurementKpis.rows[0].monthly_invoiced_cost),
+        oilChangesDue: oilChangeKpis.rows[0].due,
+        documentsExpiringSoon: documentKpis.rows[0].due,
       },
     });
   } catch (error) {

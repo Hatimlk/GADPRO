@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { logisticsApi } from '../services/api';
+import FileDropzone from './FileDropzone';
 
 const documentTypeLabels:Record<string,string>={tachograph:'Tachygraphe',technical_inspection:'Visite technique',fire_extinguisher:'Extincteurs',registration:'Carte grise',operating_license:'Agrément'};
 const scopeLabels:Record<string,string>={tractor:'Tracteur',trailer:'Plateau'};
@@ -30,11 +31,11 @@ export default function VehicleDocumentHistoryImport({canConfirm}:{canConfirm:bo
   }
   return <details className="mt-6 rounded-2xl border bg-white p-5">
     <summary className="cursor-pointer font-bold">Reprise du suivi des documents véhicules (SUIVI DOC&apos;S)</summary>
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      <label className="text-sm"><span className="sr-only">Classeur du suivi des documents</span>
-        <input type="file" accept=".xlsx" disabled={busy} onChange={event=>{
-          setFile(event.currentTarget.files?.[0]??null);setPreview(null);setError('');setResult(null);
-        }}/></label>
+    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="w-full max-w-sm">
+        <FileDropzone accept=".xlsx" file={file} disabled={busy} hint="XLSX"
+          onFile={picked=>{setFile(picked);setPreview(null);setError('');setResult(null);}}/>
+      </div>
       <button type="button" disabled={!file||busy} className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50"
         onClick={()=>void run(false)}>Simuler la reprise</button>
     </div>

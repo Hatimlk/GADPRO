@@ -125,7 +125,11 @@ export const interventionUpdateSchema = interventionBaseSchema.omit({ assetId: t
   .refine((value) => !value.plannedStartAt || !value.plannedEndAt || value.plannedEndAt >= value.plannedStartAt, { message: 'La fin planifiée précède le début.', path: ['plannedEndAt'] });
 export const interventionListSchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1), limit: z.coerce.number().int().min(1).max(100).optional().default(20),
-  search: z.string().trim().max(160).optional(), status: z.enum(interventionStatuses).optional(), assetId: z.string().uuid().optional(),
+  search: z.string().trim().max(160).optional(),
+  status: z.string().trim().max(200).optional()
+    .transform((value) => (value ? value.split(',').map((s) => s.trim()).filter(Boolean) : undefined))
+    .refine((value) => !value || value.every((s) => interventionStatuses.includes(s)), { message: 'Statut invalide.' }),
+  assetId: z.string().uuid().optional(),
   providerId: z.string().uuid().optional(), priority: z.enum(['low','normal','high','critical']).optional(),
 });
 export const transitionSchema = z.object({

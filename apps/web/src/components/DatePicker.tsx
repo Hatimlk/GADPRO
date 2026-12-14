@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay } from "date-fns";
+import { fr } from "date-fns/locale";
 import { ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -54,7 +55,7 @@ export function DatePicker({ label, value, onChange, placeholder = "DD/MM/YYYY" 
         <div className="absolute top-full left-0 mt-2 bg-white rounded-xl shadow-[0_4px_20px_rgba(0,0,0,0.08)] border border-slate-100 p-4 w-[280px] z-50">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-1 cursor-pointer">
-              <span className="font-bold text-slate-800 text-[13px]">{format(currentMonth, "MMMM yyyy")}</span>
+              <span className="font-bold text-slate-800 text-[13px] capitalize">{format(currentMonth, "MMMM yyyy", { locale: fr })}</span>
               <ChevronDown className="w-4 h-4 text-slate-500" />
             </div>
             <div className="flex items-center gap-1">
@@ -63,7 +64,7 @@ export function DatePicker({ label, value, onChange, placeholder = "DD/MM/YYYY" 
             </div>
           </div>
           <div className="grid grid-cols-7 mb-2 text-center">
-            {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+            {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => (
               <div key={i} className="text-[11px] font-bold text-slate-400">{d}</div>
             ))}
           </div>

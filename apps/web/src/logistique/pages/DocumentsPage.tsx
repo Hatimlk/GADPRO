@@ -35,7 +35,7 @@ export default function DocumentsPage(){
   return <div className="mx-auto w-full max-w-7xl pb-10">
     <header><p className="text-xs font-bold uppercase tracking-[.18em] text-blue-600">Gestion du parc</p>
       <h1 className="mt-2 text-3xl font-black">Documents</h1>
-      <p className="mt-1 max-w-3xl text-sm text-slate-500">Échéances réglementaires par véhicule et par type de document : tachygraphe, visite technique, extincteurs, carte grise, agrément, assurance, et permis de conduire des chauffeurs.</p>
+      <p className="mt-1 max-w-3xl text-sm text-slate-500">Suivez les échéances des documents du parc : visite technique, assurance, carte grise, permis et plus encore.</p>
       {data&&<p className="mt-2 text-xs text-slate-400">Préavis d’alerte : {data.preavis.documentDays} jours pour les documents, {data.preavis.licenseDays} jours pour les permis.</p>}
     </header>
     {error&&<p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}

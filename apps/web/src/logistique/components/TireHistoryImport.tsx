@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { logisticsApi } from '../services/api';
+import FileDropzone from './FileDropzone';
 
 type Preview={
   token:string;
@@ -34,12 +35,11 @@ export default function TireHistoryImport({canConfirm}:{canConfirm:boolean}){
   return <details className="mt-6 rounded-2xl border bg-white p-5">
     <summary className="cursor-pointer font-bold">Historique des pneumatiques</summary>
     <p className="mt-2 text-sm text-slate-500">Sélectionnez le classeur contenant la feuille « Suivi Pneus ».</p>
-    <div className="mt-3 flex flex-wrap gap-3">
-      <label className="text-sm">
-        <span className="sr-only">Classeur des pneumatiques</span>
-        <input type="file" accept=".xlsx" disabled={busy}
-          onChange={event=>{setFile(event.currentTarget.files?.[0]??null);setPreview(null);setResult(null);setError('');}}/>
-      </label>
+    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="w-full max-w-sm">
+        <FileDropzone accept=".xlsx" file={file} disabled={busy} hint="XLSX"
+          onFile={picked=>{setFile(picked);setPreview(null);setResult(null);setError('');}}/>
+      </div>
       <button className="rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50" disabled={!file||busy}
         onClick={()=>void run(false)}>Simuler la reprise</button>
     </div>

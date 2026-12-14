@@ -1,5 +1,7 @@
 import { useEffect,useState,type FormEvent } from 'react';
+import { format } from 'date-fns';
 import { BatteryCharging,Plus } from 'lucide-react';
+import { DatePicker } from '../../components/DatePicker';
 import { logisticsApi } from '../services/api';
 import type { AssetBattery } from '../types';
 
@@ -47,7 +49,7 @@ export default function BatteryPanel({assetId,canCreate=true}:{assetId:string;ca
         </div>)}
     </div>
     {canCreate&&<form onSubmit={submit} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-3">
-      <label className="text-xs font-bold">Date de montage<input type="date" className="field mt-1.5 w-full" value={form.installedOn} onChange={e=>setForm({...form,installedOn:e.target.value})}/></label>
+      <div className="mt-1"><DatePicker label="Date de montage" value={form.installedOn?new Date(`${form.installedOn}T12:00:00`):null} onChange={date=>setForm({...form,installedOn:format(date,'yyyy-MM-dd')})}/></div>
       <label className="text-xs font-bold">Voltage<input className="field mt-1.5 w-full" placeholder="12V175A" value={form.voltage} onChange={e=>setForm({...form,voltage:e.target.value})}/></label>
       <label className="text-xs font-bold">Quantité<input type="number" min="1" className="field mt-1.5 w-full" value={form.quantity} onChange={e=>setForm({...form,quantity:e.target.value})}/></label>
       <label className="text-xs font-bold">Coût unitaire (DH)<input type="number" min="0" step="0.01" className="field mt-1.5 w-full" value={form.unitCost} onChange={e=>setForm({...form,unitCost:e.target.value})}/></label>
