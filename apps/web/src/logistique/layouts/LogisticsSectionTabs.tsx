@@ -9,6 +9,7 @@ export const logisticsSections = {
       { path: '/logistique/equipements', label: 'Engins & équipements', permission: 'assets.read' },
       { path: '/logistique/conducteurs', label: 'Conducteurs', permission: 'drivers.read' },
       { path: '/logistique/affectations', label: 'Affectations', permission: 'assets.read' },
+      { path: '/logistique/documents', label: 'Documents', permission: 'documents.read' },
     ],
   },
   maintenance: {

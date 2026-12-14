@@ -34,6 +34,7 @@ const LogisticsAssets = lazy(() => import('./logistique/pages/AssetsPage'));
 const LogisticsAssetDetail = lazy(() => import('./logistique/pages/AssetDetailPage'));
 const LogisticsDrivers = lazy(() => import('./logistique/pages/DriversPage'));
 const LogisticsAssignments = lazy(() => import('./logistique/pages/AssignmentsPage'));
+const LogisticsDocuments = lazy(() => import('./logistique/pages/DocumentsPage'));
 const LogisticsFleetHistory = lazy(() => import('./logistique/pages/FleetHistoryPage'));
 const LogisticsReferences = lazy(() => import('./logistique/pages/ReferencesPage'));
 const LogisticsProviders = lazy(() => import('./logistique/pages/ProvidersPage'));
@@ -111,6 +112,7 @@ export default function App() {
         <Route path="equipements" element={<LogisticsAssets group="equipment" />} />
         <Route path="conducteurs" element={<LogisticsDrivers />} />
         <Route path="affectations" element={<LogisticsAssignments />} />
+        <Route path="documents" element={<LogisticsDocuments />} />
       </Route>
       <Route path="interventions" element={<LogisticsInterventions />} />
       <Route path="interventions/:id" element={<LogisticsInterventionDetail />} />

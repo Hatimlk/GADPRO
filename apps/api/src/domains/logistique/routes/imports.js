@@ -10,9 +10,11 @@ import { canImportHistoricalInvoices, canImportHistoricalProviders } from '../se
 import { applyExtendedImportRow,extendedImportBusinessKey,extendedImportTypes,loadExtendedImportReferences,resolveExtendedImportRow } from '../services/importExtensions.js';
 import { defaultInterventionCostLimit, loadRegistrationAliases, normalizeImportRegistration, parseInterventionCost } from '../services/importQuality.js';
 import forkliftImport from './forkliftImport.js';
+import vehicleDocumentHistory from './vehicleDocumentHistory.js';
 
 const router=Router();const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 router.use('/forklifts',forkliftImport);
+router.use('/vehicle-documents',vehicleDocumentHistory);
 router.param('id',(req,res,next,value)=>UUID.test(value)?next():res.status(400).json({error:'Identifiant invalide.'}));
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:maximumImportBytes,files:1,fields:3}}).single('file');
 router.post('/:id/confirm',requireLogisticsPermission('imports.confirm'),confirmExtendedImport);

@@ -29,5 +29,15 @@ export type StockMovement = { id:string;spare_part_id:string;operation:string;qu
 export type Quotation = { id:string;reference:string;provider_reference:string|null;provider_id:string;provider_name:string;intervention_id:string;intervention_reference:string;fleet_number:string;quotation_date:string;validity_date:string|null;subtotal:string;tax_amount:string;total_amount:string;status:string;requested_by:string;version:number };
 export type PurchaseOrder = { id:string;reference:string;quotation_id:string;quotation_reference:string;provider_id:string;provider_name:string;intervention_id:string;intervention_reference:string;fleet_number:string;order_date:string;expected_delivery_date:string|null;subtotal:string;tax_amount:string;total_amount:string;status:string;created_by:string;version:number };
 export type Invoice = { id:string;supplier_invoice_number:string;purchase_order_id:string|null;purchase_order_reference:string|null;provider_id:string;provider_name:string;intervention_id:string|null;intervention_reference:string|null;fleet_number:string|null;invoice_date:string;subtotal:string|null;tax_amount:string|null;total_amount:string;status:string;created_by:string;version:number };
-export type LogisticsDocument = { id:string;entity_type:string;entity_id:string;category:string;original_name:string;mime_type:string;size_bytes:string;sha256:string;scan_status:string;expires_at:string|null;notes:string|null;uploaded_by:string;created_at:string };
+export type LogisticsDocument = { id:string;entity_type:string;entity_id:string;category:string;original_name:string;mime_type:string|null;size_bytes:string|null;sha256:string|null;scan_status:string|null;expires_at:string|null;notes:string|null;uploaded_by:string;created_at:string };
 export type LogisticsNotification = { id:string;category:string;severity:string;title:string;message:string;entity_type:string|null;entity_id:string|null;action_url:string|null;status:'unread'|'read'|'archived';created_at:string;read_at:string|null };
+export type DocumentDue = { id:string;expires_at:string|null;original_name:string;has_file:boolean };
+export type VehicleDocumentRow = {
+  id:string;fleet_number:string;registration_number:string|null;category_code:string;site_code:string;
+  trailer:{ id:string;fleet_number:string;registration_number:string|null } | null;
+  tachograph:DocumentDue|null;technical_inspection:DocumentDue|null;technical_inspection_trailer:DocumentDue|null;
+  fire_extinguisher:DocumentDue|null;registration:DocumentDue|null;registration_trailer:DocumentDue|null;
+  operating_license:DocumentDue|null;insurance:DocumentDue|null;
+};
+export type DriverLicenseDue = { id:string;full_name:string;license_expiry_date:string };
+export type VehicleDocumentMatrix = { vehicles:VehicleDocumentRow[];drivers:DriverLicenseDue[];preavis:{documentDays:number;licenseDays:number} };

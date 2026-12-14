@@ -15,7 +15,9 @@ export async function synchronizeExtendedAlerts(client, actorUserId) {
   const documents = await client.query(`INSERT INTO logistics_alerts(alert_type,asset_id,severity,title,message,deduplication_key,related_entity_type,related_entity_id,deadline)
     SELECT CASE d.category WHEN 'insurance' THEN 'insurance_expiry' WHEN 'technical_inspection' THEN 'technical_inspection_expiry' ELSE 'document_expiry' END,
       CASE WHEN d.entity_type='asset' THEN d.entity_id ELSE NULL END,CASE WHEN d.expires_at<CURRENT_DATE THEN 'critical' ELSE 'warning' END,
-      CASE d.category WHEN 'insurance' THEN 'Assurance à renouveler' WHEN 'technical_inspection' THEN 'Visite technique à renouveler' ELSE 'Document à renouveler' END,
+      CASE d.category WHEN 'insurance' THEN 'Assurance à renouveler' WHEN 'technical_inspection' THEN 'Visite technique à renouveler'
+        WHEN 'tachograph' THEN 'Contrôle tachygraphe à renouveler' WHEN 'fire_extinguisher' THEN 'Extincteurs à vérifier'
+        WHEN 'operating_license' THEN 'Agrément à renouveler' WHEN 'registration' THEN 'Carte grise à renouveler' ELSE 'Document à renouveler' END,
       d.original_name||' expire le '||TO_CHAR(d.expires_at,'DD/MM/YYYY'),'document-expiry:'||d.id,'document',d.id,d.expires_at
     FROM logistics_documents d WHERE d.deleted_at IS NULL AND d.expires_at IS NOT NULL AND d.expires_at<=CURRENT_DATE+$1::int
     ON CONFLICT(deduplication_key) DO UPDATE SET severity=EXCLUDED.severity,title=EXCLUDED.title,message=EXCLUDED.message,deadline=EXCLUDED.deadline,
