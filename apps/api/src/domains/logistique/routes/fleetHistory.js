@@ -80,6 +80,16 @@ router.get('/native-history-review', requireLogisticsPermission('assets.read'), 
   } catch (error) { next(error); }
 });
 
+router.get('/mileage-review', requireLogisticsPermission('assets.read'), requireUnrestrictedReview, async (_req, res, next) => {
+  try {
+    const { rows } = await logisticsQuery(`SELECT normalized_registration,
+      source_from,registration_from,date_from::text,mileage_from,
+      source_to,registration_to,date_to::text,mileage_to,mileage_gap
+      FROM logistics_mileage_jump_quality ORDER BY normalized_registration,date_from`);
+    res.json({ data: rows });
+  } catch (error) { next(error); }
+});
+
 router.get('/asset-review',requireLogisticsPermission('assets.read'),async(_req,res,next)=>{try{
   res.json({data:await listPendingFleetAssets(logisticsPool)});
 }catch(error){next(error);}});
@@ -97,7 +107,9 @@ router.get('/',requireLogisticsPermission('assets.read'),validateQuery(fleetHist
   const {search,fleetType,vehicleId,limit}=req.validatedQuery;const params=[];const conditions=[];
   if(search){params.push(`%${search}%`);conditions.push(`(v.registration_number ILIKE $${params.length} OR v.model_label ILIKE $${params.length} OR v.chassis_number ILIKE $${params.length})`);}if(fleetType){params.push(fleetType);conditions.push(`v.fleet_type=$${params.length}`);}const where=conditions.length?`WHERE ${conditions.join(' AND ')}`:'';
   const [vehicles,totals,sources]=await Promise.all([
-    logisticsQuery(`SELECT v.*,COUNT(e.id)::int AS entry_count,COALESCE(SUM(e.eligible_cost),0) AS total_cost,MAX(e.occurred_on) AS last_intervention_on,(array_agg(e.mileage ORDER BY e.occurred_on DESC, e.source_sheet DESC, e.source_row DESC, e.created_at DESC, e.id) FILTER (WHERE e.occurred_on IS NOT NULL AND e.mileage IS NOT NULL))[1] AS latest_mileage FROM logistics_fleet_history_vehicles v LEFT JOIN logistics_fleet_history_quality e ON e.vehicle_id=v.id ${where} GROUP BY v.id ORDER BY v.fleet_type,v.registration_number`,params),
+    logisticsQuery(`SELECT v.*,COUNT(e.id)::int AS entry_count,COALESCE(SUM(e.eligible_cost),0) AS total_cost,MAX(e.occurred_on) AS last_intervention_on,(array_agg(e.mileage ORDER BY e.occurred_on DESC, e.source_sheet DESC, e.source_row DESC, e.created_at DESC, e.id) FILTER (WHERE e.occurred_on IS NOT NULL AND e.mileage IS NOT NULL))[1] AS latest_mileage,
+      EXISTS(SELECT 1 FROM logistics_mileage_jump_quality j WHERE j.normalized_registration=regexp_replace(upper(v.registration_number),'[^A-Z0-9]','','g')) AS mileage_to_review
+      FROM logistics_fleet_history_vehicles v LEFT JOIN logistics_fleet_history_quality e ON e.vehicle_id=v.id ${where} GROUP BY v.id ORDER BY v.fleet_type,v.registration_number`,params),
     logisticsQuery(`SELECT COUNT(DISTINCT v.id)::int AS vehicles,COUNT(DISTINCT v.id) FILTER(WHERE v.fleet_type='tractor')::int AS tractors,COUNT(DISTINCT v.id) FILTER(WHERE v.fleet_type='carrier')::int AS carriers,COUNT(e.id)::int AS entries,COALESCE(SUM(e.eligible_cost),0) AS total_cost,COUNT(e.id) FILTER(WHERE e.occurred_on IS NULL)::int AS undated FROM logistics_fleet_history_vehicles v LEFT JOIN logistics_fleet_history_quality e ON e.vehicle_id=v.id ${where}`,params),
     logisticsQuery("SELECT COUNT(DISTINCT source_name)::int AS count FROM logistics_fleet_history_vehicles WHERE source_name IS NOT NULL AND source_name<>'manual'"),
   ]);
