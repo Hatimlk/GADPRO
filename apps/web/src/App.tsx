@@ -109,33 +109,39 @@ export default function App() {
         <Route path="parc" element={<LogisticsAssets group="vehicles" />} />
         <Route path="etat-parc" element={<LogisticsFleetHistory />} />
         <Route path="equipements" element={<LogisticsAssets group="equipment" />} />
+        <Route path="conducteurs" element={<LogisticsDrivers />} />
+        <Route path="affectations" element={<LogisticsAssignments />} />
       </Route>
-      <Route path="conducteurs" element={<LogisticsDrivers />} />
-      <Route path="affectations" element={<LogisticsAssignments />} />
       <Route path="interventions" element={<LogisticsInterventions />} />
       <Route path="interventions/:id" element={<LogisticsInterventionDetail />} />
-      <Route path="preventif" element={<LogisticsPreventive />} />
-      <Route path="vidanges" element={<LogisticsOilChanges />} />
-      <Route path="plans" element={<LogisticsPlans />} />
-      <Route path="alertes" element={<LogisticsAlerts />} />
+      <Route element={<LogisticsSectionTabs section="maintenance" />}>
+        <Route path="preventif" element={<LogisticsPreventive />} />
+        <Route path="vidanges" element={<LogisticsOilChanges />} />
+        <Route path="plans" element={<LogisticsPlans />} />
+        <Route path="alertes" element={<LogisticsAlerts />} />
+      </Route>
       <Route element={<LogisticsSectionTabs section="fuel" />}>
         <Route path="carburant" element={<LogisticsFuel />} />
         <Route path="suivi-carburant" element={<LogisticsFuelTracking />} />
         <Route path="suivi-cuve" element={<LogisticsFuelTank />} />
       </Route>
-      <Route path="pneumatiques" element={<LogisticsTires />} />
       <Route element={<LogisticsSectionTabs section="stock" />}>
         <Route path="pieces" element={<LogisticsSpareParts />} />
         <Route path="stock" element={<LogisticsStock />} />
         <Route path="suivi-stock" element={<LogisticsInventoryTracking />} />
+        <Route path="pneumatiques" element={<LogisticsTires />} />
       </Route>
       <Route path="prestataires" element={<LogisticsProviders />} />
-      <Route path="devis" element={<LogisticsQuotations />} />
-      <Route path="commandes" element={<LogisticsPurchaseOrders />} />
-      <Route path="factures" element={<LogisticsInvoices />} />
+      <Route element={<LogisticsSectionTabs section="achats" />}>
+        <Route path="devis" element={<LogisticsQuotations />} />
+        <Route path="commandes" element={<LogisticsPurchaseOrders />} />
+        <Route path="factures" element={<LogisticsInvoices />} />
+      </Route>
       <Route path="imports" element={<LogisticsImports />} />
-      <Route path="parametres" element={<LogisticsSettings />} />
-      <Route path="referentiels" element={<LogisticsReferences />} />
+      <Route element={<LogisticsSectionTabs section="configuration" />}>
+        <Route path="parametres" element={<LogisticsSettings />} />
+        <Route path="referentiels" element={<LogisticsReferences />} />
+      </Route>
       <Route path="audit" element={<LogisticsAudit />} />
     </Route></Route>
     <Route path="/consommations" element={<Navigate to="/cheques/consommations" replace />} />

@@ -1,56 +1,47 @@
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, Bell, ChevronDown, ClipboardCheck, ClipboardList, FileCheck2,
-  FileText, Fuel, History, LayoutDashboard, LogOut, Menu, PackageOpen, ReceiptText, Settings, Droplets,
-  ShieldCheck, Truck, Upload, UserRound, UsersRound, Warehouse, Wrench, X,
+  BarChart3, Bell, ChevronDown, ClipboardList, FileCheck2,
+  Fuel, History, LayoutDashboard, LogOut, Menu, Settings,
+  ShieldCheck, Truck, Upload, UsersRound, Warehouse, Wrench, X,
 } from 'lucide-react';
 import { useApp } from '../../lib/AppContext';
 import { logisticsApi } from '../services/api';
 import type { LogisticsNotification } from '../types';
 import { logisticsSections } from './LogisticsSectionTabs';
 
-type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; permission: string; relatedPaths?: string[] };
+type NavItem = { to: string; label: string; icon: ComponentType<{ className?: string }>; permissions: string[]; relatedPaths?: string[] };
 type NavGroup = { label: string; items: NavItem[] };
 
 function sectionItem(key: keyof typeof logisticsSections, icon: NavItem['icon']): NavItem {
-  const { tabs, label, permission } = logisticsSections[key];
-  return { to: tabs[0].path, label, permission, icon, relatedPaths: tabs.slice(1).map(tab => tab.path) };
+  const { tabs, label } = logisticsSections[key];
+  return { to: tabs[0].path, label, permissions: tabs.map(tab => tab.permission), icon, relatedPaths: tabs.slice(1).map(tab => tab.path) };
 }
 
 const groups: NavGroup[] = [
   { label: 'Pilotage', items: [
-    { to: '/logistique', label: 'Tableau de bord', icon: LayoutDashboard, permission: 'dashboard.read' },
-    { to: '/logistique/rapports', label: 'Rapports & analyses', icon: BarChart3, permission: 'reports.read' },
+    { to: '/logistique', label: 'Tableau de bord', icon: LayoutDashboard, permissions: ['dashboard.read'] },
+    { to: '/logistique/rapports', label: 'Rapports & analyses', icon: BarChart3, permissions: ['reports.read'] },
   ] },
   { label: 'Gestion du parc', items: [
     sectionItem('parc', Truck),
-    { to: '/logistique/conducteurs', label: 'Conducteurs', icon: UserRound, permission: 'drivers.read' },
-    { to: '/logistique/affectations', label: 'Affectations', icon: UsersRound, permission: 'assets.read' },
   ] },
   { label: 'Maintenance', items: [
-    { to: '/logistique/interventions', label: 'Interventions', icon: Wrench, permission: 'interventions.read' },
-    { to: '/logistique/vidanges', label: 'Vidanges', icon: Droplets, permission: 'plans.read' },
-    { to: '/logistique/preventif', label: 'Maintenance préventive', icon: ClipboardCheck, permission: 'plans.read' },
-    { to: '/logistique/plans', label: 'Plans de maintenance', icon: ClipboardList, permission: 'plans.read' },
-    { to: '/logistique/alertes', label: 'Alertes & échéances', icon: AlertTriangle, permission: 'alerts.read' },
+    { to: '/logistique/interventions', label: 'Interventions', icon: Wrench, permissions: ['interventions.read'] },
+    sectionItem('maintenance', ClipboardList),
   ] },
   { label: 'Exploitation', items: [
     sectionItem('fuel', Fuel),
     sectionItem('stock', Warehouse),
-    { to: '/logistique/pneumatiques', label: 'Pneumatiques', icon: Truck, permission: 'tires.read' },
   ] },
   { label: 'Achats & prestataires', items: [
-    { to: '/logistique/prestataires', label: 'Prestataires externes', icon: UsersRound, permission: 'providers.read' },
-    { to: '/logistique/devis', label: 'Demandes & devis', icon: FileText, permission: 'quotations.read' },
-    { to: '/logistique/commandes', label: 'Bons de commande', icon: FileCheck2, permission: 'purchase_orders.read' },
-    { to: '/logistique/factures', label: 'Factures & coûts', icon: ReceiptText, permission: 'invoices.read' },
+    { to: '/logistique/prestataires', label: 'Prestataires externes', icon: UsersRound, permissions: ['providers.read'] },
+    sectionItem('achats', FileCheck2),
   ] },
   { label: 'Administration', items: [
-    { to: '/logistique/imports', label: 'Imports guidés', icon: Upload, permission: 'imports.create' },
-    { to: '/logistique/parametres', label: 'Paramètres', icon: Settings, permission: 'settings.read' },
-    { to: '/logistique/referentiels', label: 'Référentiels', icon: PackageOpen, permission: 'settings.read' },
-    { to: '/logistique/audit', label: 'Historique & audit', icon: History, permission: 'audit.read' },
+    { to: '/logistique/imports', label: 'Imports guidés', icon: Upload, permissions: ['imports.create'] },
+    sectionItem('configuration', Settings),
+    { to: '/logistique/audit', label: 'Historique & audit', icon: History, permissions: ['audit.read'] },
   ] },
 ];
 
@@ -72,7 +63,7 @@ export function LogisticsLayout() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => Object.fromEntries(groups.map((group) => [group.label, true])));
   const permissions = access?.permissions || [];
   const can = (permission: string) => permissions.includes('*') || permissions.includes(permission);
-  const visibleGroups = useMemo(() => groups.map((group) => ({ ...group, items: group.items.filter((item) => can(item.permission)) })).filter((group) => group.items.length), [permissions]);
+  const visibleGroups = useMemo(() => groups.map((group) => ({ ...group, items: group.items.filter((item) => item.permissions.some(can)) })).filter((group) => group.items.length), [permissions]);
   const initials = currentUser?.name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'GA';
 
   useEffect(() => {
