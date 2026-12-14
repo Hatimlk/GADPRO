@@ -6,7 +6,7 @@ import { sendDatabaseError,writeAudit } from '../services/audit.js';
 import { createFleetAsset,listPendingFleetAssets } from '../services/fleetAssetReview.js';
 import { formatFleetRegistration,normalizeFleetRegistration } from '../services/fleetHistory.js';
 import { loadRegistrationAliases, normalizeImportRegistration, parseInterventionCost, recordImportReview } from '../services/importQuality.js';
-import { readNativeHistoryPlan, summarizeNativeHistoryPlan } from '../services/nativeHistory.js';
+import { applyNativeHistoryPlan, readNativeHistoryPlan, summarizeNativeHistoryPlan } from '../services/nativeHistory.js';
 import { z } from 'zod';
 
 const router=Router();
@@ -78,6 +78,22 @@ router.get('/native-history-review', requireLogisticsPermission('assets.read'), 
     const plan = await readNativeHistoryPlan(logisticsPool);
     res.json(summarizeNativeHistoryPlan(plan));
   } catch (error) { next(error); }
+});
+
+router.post('/native-history-review/confirm', requireLogisticsPermission('imports.confirm'), requireUnrestrictedReview, async (req, res, next) => {
+  const client = await logisticsPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('logistics:native-history'))");
+    const plan = await readNativeHistoryPlan(client);
+    const counts = await applyNativeHistoryPlan(client, plan, req.identity.id);
+    await writeAudit(client, req, 'native_history.confirmed', 'native_history_import', null, null, null, counts);
+    await client.query('COMMIT');
+    res.json(counts);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    return sendDatabaseError(res, error);
+  } finally { client.release(); }
 });
 
 router.get('/mileage-review', requireLogisticsPermission('assets.read'), requireUnrestrictedReview, async (_req, res, next) => {
