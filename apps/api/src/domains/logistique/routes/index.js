@@ -60,8 +60,8 @@ router.get('/bootstrap', requireLogisticsPermission('dashboard.read'), async (re
       logisticsQuery(`SELECT
         COUNT(*) FILTER (WHERE i.status NOT IN ('closed','rejected','cancelled'))::int AS open,
         COUNT(*) FILTER (WHERE i.priority = 'critical' AND i.status NOT IN ('closed','rejected','cancelled'))::int AS critical,
-        COALESCE(SUM(i.actual_cost) FILTER (WHERE i.actual_end_at >= date_trunc('month', CURRENT_DATE)
-          AND i.actual_end_at < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'), 0) AS monthly_cost
+        COALESCE(SUM(i.actual_cost) FILTER (WHERE COALESCE(i.actual_end_at, i.reported_at) >= date_trunc('month', CURRENT_DATE)
+          AND COALESCE(i.actual_end_at, i.reported_at) < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'), 0) AS monthly_cost
         FROM logistics_maintenance_interventions i
         JOIN logistics_assets a ON a.id = i.asset_id
         WHERE ${interventionConditions.join(' AND ')}`, interventionParams),

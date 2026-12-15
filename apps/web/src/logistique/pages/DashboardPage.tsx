@@ -11,8 +11,7 @@ type Bootstrap = {
   permissions: string[];
   kpis: { openInterventions: number; monthlyMaintenanceCost: number; monthlyFuelCost: number; oilChangesDue: number; documentsExpiringSoon: number };
 };
-type AnalyticsSnapshot = { summary: { availabilityRate: number | null } };
-type MaintenanceReport = { monthly: Array<{ month: string; interventions: number; cost: number }> };
+type AnalyticsSnapshot = { summary: { availabilityRate: number | null }; monthly: Array<{ month: string; maintenance_cost: number; fuel_cost: number }> };
 
 const MONTH_SHORT = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
 const gridline = '#e1e0d9';
@@ -37,19 +36,18 @@ export default function DashboardPage() {
 
   const [data, setData] = useState<Bootstrap | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsSnapshot | null>(null);
-  const [report, setReport] = useState<MaintenanceReport | null>(null);
   const [alerts, setAlerts] = useState<Page<LogisticsAlert> | null>(null);
   const [error, setError] = useState('');
 
   const load = async () => {
     setError('');
     try {
-      const today = new Date().toISOString().slice(0, 10);
-      const from = `${today.slice(0, 4)}-01-01`;
+      const now = new Date();
+      const from = new Date(now.getFullYear(), now.getMonth() - 11, 1).toISOString().slice(0, 10);
+      const to = now.toISOString().slice(0, 10);
       const calls: Array<Promise<unknown>> = [
         logisticsApi.get<Bootstrap>('/bootstrap').then(setData),
-        logisticsApi.get<AnalyticsSnapshot>(`/analytics/overview?from=${from}&to=${today}`).then(setAnalytics),
-        logisticsApi.get<MaintenanceReport>('/reports/maintenance').then(setReport),
+        logisticsApi.get<AnalyticsSnapshot>(`/analytics/overview?from=${from}&to=${to}`).then(setAnalytics),
       ];
       if (canSeeAlerts) calls.push(logisticsApi.get<Page<LogisticsAlert>>('/alerts?status=open&limit=6').then(setAlerts));
       await Promise.all(calls);
@@ -58,7 +56,7 @@ export default function DashboardPage() {
 
   useEffect(() => { void load(); }, []);
 
-  const monthly = (report?.monthly || []).map((m) => ({ ...m, label: formatMonthLabel(m.month) }));
+  const monthly = (analytics?.monthly || []).map((m) => ({ ...m, label: formatMonthLabel(m.month) }));
 
   return <div className="mx-auto w-full max-w-7xl">
     <header>
@@ -88,7 +86,7 @@ export default function DashboardPage() {
                 <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} />
                 <YAxis tickFormatter={formatK} tick={axisTick} axisLine={false} tickLine={false} width={48} />
                 <Tooltip formatter={(value: unknown) => [`${Number(value).toLocaleString('fr-FR')} DH`, 'Coût']} />
-                <Bar dataKey="cost" name="Coût" radius={[6, 6, 0, 0]} maxBarSize={28} fill="#2a78d6" />
+                <Bar dataKey="maintenance_cost" name="Coût" radius={[6, 6, 0, 0]} maxBarSize={28} fill="#2a78d6" />
               </BarChart>
             </ResponsiveContainer>
           </div> : <p className="mt-4 text-sm text-slate-500">Aucune donnée de coût disponible.</p>}
