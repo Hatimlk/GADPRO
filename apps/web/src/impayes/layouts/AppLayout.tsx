@@ -1,9 +1,10 @@
 ﻿import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { createPortal } from 'react-dom';
+import { ProgadBrand } from '../../components/ProgadBrand';
 import { useApp } from '../../lib/AppContext';
 import { ROLE_LABELS, cn } from '../utils';
 import { useAlerts } from '../hooks/useAlerts';
-import { Badge } from '../components/ui';
 import { api } from '../services/api';
 import {
   LayoutDashboard,
@@ -11,12 +12,14 @@ import {
   Bell,
   Settings,
   LogOut,
-  AlertTriangle,
+  Grid2X2,
   Menu,
   Scale,
   User,
   ShieldCheck,
-  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
   ChevronDown,
   Mail,
 } from 'lucide-react';
@@ -31,17 +34,57 @@ type AppNotification = {
   date_creation: string;
 };
 
+const SIDEBAR_PREFERENCE = 'progad-impayes-sidebar-collapsed';
+const DESKTOP_QUERY = '(min-width: 64rem)';
+
 export function AppLayout() {
   const { user, logout } = useAuth();
   const { currentUser } = useApp();
   const navigate = useNavigate();
   const { rappels, dormants, contentieux } = useAlerts();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
+  const [compactPreference, setCompactPreference] = useState(() => localStorage.getItem(SIDEBAR_PREFERENCE) === 'true');
+  const [tooltip, setTooltip] = useState<{ label: string; left: number; top: number } | null>(null);
+  const collapsed = isDesktop && compactPreference;
   const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const alertCount = rappels.length + dormants.length + contentieux.length;
+
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_QUERY);
+    const updateViewport = (event: MediaQueryListEvent) => {
+      setIsDesktop(event.matches);
+      setSidebarOpen(false);
+      setTooltip(null);
+    };
+    media.addEventListener('change', updateViewport);
+    return () => media.removeEventListener('change', updateViewport);
+  }, []);
+
+  const hideTooltip = () => setTooltip(null);
+  const tooltipEvents = (label: string) => {
+    if (!collapsed) return {};
+    const show = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+      const { right, top, height } = currentTarget.getBoundingClientRect();
+      setTooltip({ label, left: right + 12, top: top + height / 2 });
+    };
+    return { onMouseEnter: show, onMouseLeave: hideTooltip, onFocus: show, onBlur: hideTooltip };
+  };
+
+  const closeSidebar = () => {
+    setSidebarOpen(false);
+    hideTooltip();
+  };
+
+  const toggleSidebar = () => {
+    const next = !compactPreference;
+    setCompactPreference(next);
+    localStorage.setItem(SIDEBAR_PREFERENCE, String(next));
+    hideTooltip();
+  };
 
   const loadNotifications = async () => {
     try {
@@ -83,6 +126,7 @@ export function AppLayout() {
   };
 
   const handleLogout = async () => {
+    hideTooltip();
     await logout();
     navigate('/login');
   };
@@ -113,100 +157,135 @@ export function AppLayout() {
       ]),
     ];
 
+  const moduleLinks = [
+    { to: '/dashboard', icon: Grid2X2, label: 'Accueil PROGAD' },
+    ...(hasInstances ? [{ to: '/cheques', icon: FileText, label: 'Suivi des instances' }] : []),
+  ];
+
   return (
     <div className="flex h-[100dvh] bg-[#f5f7fb]">
-      {/* Mobile overlay */}
       {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
+        <button type="button" aria-label="Fermer la navigation" className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden" onClick={closeSidebar} />
       )}
-
-      {/* Dark Vertical Navigation Sidebar (Inspired by reference UI) */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#0f172a] text-slate-300 border-r border-slate-800/80 transform transition-transform duration-200 ease-in-out flex flex-col ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
+        id="impayes-sidebar"
+        data-collapsed={collapsed}
+        inert={!isDesktop && !sidebarOpen}
+        onKeyDown={(event) => { if (event.key === 'Escape') closeSidebar(); }}
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 flex h-[100dvh] w-[280px] shrink-0 flex-col border-r border-slate-800 bg-[#0b1220] text-slate-300 shadow-2xl shadow-slate-950/20 transition-[width,transform] duration-300 ease-out motion-reduce:transition-none lg:static lg:translate-x-0',
+          collapsed ? 'lg:w-[76px]' : 'lg:w-[264px]',
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full',
+        )}
       >
-        {/* Brand Header */}
-        <div className="flex min-h-[108px] flex-col items-center justify-center border-b border-slate-800/80 px-5 py-4">
-          <img src="/Asset%2010@4x.png" alt="PROGAD by GADIMAT" className="h-auto w-[178px] object-contain" />
-          <p className="mt-2 text-center text-[13px] font-semibold tracking-wide text-blue-200">
-            Suivi des Impayés
-          </p>
-        </div>
-
-        {/* Navigation items */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3.5">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `group flex min-h-11 items-center gap-3 px-3.5 py-2.5 rounded-xl border text-sm font-medium transition-all duration-150 ${
-                  isActive
-                    ? 'border-brand-500/60 bg-brand-600 text-white shadow-lg shadow-brand-950/20 font-semibold'
-                    : 'border-transparent text-slate-400 hover:border-slate-700/70 hover:bg-slate-800/70 hover:text-white'
-                }`
-              }
-            >
-              <link.icon className="h-[18px] w-[18px] flex-shrink-0 transition-transform group-hover:scale-105" />
-              <span className="flex-1">{link.label}</span>
-              {link.badge !== undefined && link.badge > 0 && (
-                <Badge tone="danger" pill className="bg-danger-600 text-white px-2 py-0.5 text-xs font-bold shadow-xs">
-                  {link.badge}
-                </Badge>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* Navigation inter-modules, identique au module Suivi des Instances */}
-        <div className="border-t border-slate-800/80 px-4 py-3">
-          <div className="grid gap-2">
-            <NavLink
-              to="/dashboard"
-              onClick={() => setSidebarOpen(false)}
-              className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-800 hover:text-white"
-            >
-              Tableau de Board PROGAD
-            </NavLink>
-            {hasInstances && (
-              <NavLink
-                to="/cheques"
-                onClick={() => setSidebarOpen(false)}
-                className="rounded-lg bg-brand-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-500"
-              >
-                Ouvrir le suivi des instances
-              </NavLink>
-            )}
-          </div>
-        </div>
-
-        {/* User Footer Profile */}
-        <div className="p-4 border-t border-slate-800/80 bg-slate-900/50">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-brand-500/30 bg-brand-600/20 text-sm font-bold text-brand-300">
-              {user?.nom?.charAt(0) || '?'}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="truncate text-sm font-semibold text-white">{user?.nom}</p>
-              <p className="text-xs text-slate-400 truncate">
-                {user?.role ? ROLE_LABELS[user.role] : ''}
-              </p>
-            </div>
-          </div>
+        <div className={cn('relative flex h-[104px] shrink-0 items-center justify-between border-b border-slate-800/80 px-5', collapsed && 'justify-center px-3')}>
+          <ProgadBrand tone="dark" variant={collapsed ? 'compact' : 'full'} className={collapsed ? 'w-[38px]' : 'w-[174px]'} />
+          {!collapsed && <p className="absolute bottom-3 left-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Suivi des impayés</p>}
           <button
-            onClick={handleLogout}
-            className="flex items-center justify-center gap-2 w-full px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-colors border border-slate-700/50"
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            aria-controls="impayes-navigation"
+            aria-label={collapsed ? 'Développer le menu' : 'Réduire le menu'}
+            title={collapsed ? 'Développer le menu' : 'Réduire le menu'}
+            className="absolute -right-3 top-9 z-20 hidden h-7 w-7 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-slate-300 shadow-lg transition hover:border-blue-400 hover:bg-blue-600 hover:text-white lg:flex"
           >
-            <LogOut className="w-4 h-4 text-danger-400" />
-            Déconnexion
+            {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
+          </button>
+          <button type="button" onClick={closeSidebar} aria-label="Fermer le menu" className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 lg:hidden">
+            <X className="h-5 w-5" />
           </button>
         </div>
+
+        <nav id="impayes-navigation" aria-label="Navigation Suivi des impayés" onScroll={hideTooltip} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 [scrollbar-width:none]">
+          <div className={cn('space-y-1', !collapsed && 'rounded-2xl bg-slate-800/25 p-1.5')}>
+            {links.map((link) => {
+              const count = link.badge ?? 0;
+              const label = count > 0 ? `${link.label} (${count})` : link.label;
+              return (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  onClick={closeSidebar}
+                  aria-label={label}
+                  {...tooltipEvents(label)}
+                  className={({ isActive }) => cn(
+                    'relative flex min-w-0 items-center rounded-xl text-xs font-semibold leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-blue-400',
+                    collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-3 px-3 py-2.5',
+                    isActive ? 'bg-blue-500/15 text-blue-300 ring-1 ring-inset ring-blue-400/15' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100',
+                  )}
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && <span className={cn('absolute left-0 h-5 w-[3px] rounded-r-full bg-blue-400', collapsed && '-left-1')} />}
+                      <link.icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" strokeWidth={isActive ? 2.4 : 1.8} />
+                      {!collapsed && <span className="min-w-0 flex-1 truncate">{link.label}</span>}
+                      {count > 0 && (
+                        <span aria-hidden="true" className={cn(
+                          'shrink-0 rounded-full bg-danger-600 px-1.5 text-[10px] font-bold leading-4 text-white',
+                          collapsed && 'absolute right-0.5 top-0.5',
+                        )}>
+                          {count > 99 ? '99+' : count}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="shrink-0 border-t border-slate-800 p-3">
+          <div className="grid gap-2">
+            {moduleLinks.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                onClick={closeSidebar}
+                aria-label={link.label}
+                {...tooltipEvents(link.label)}
+                className={cn(
+                  'flex items-center rounded-xl border border-slate-700/70 text-xs font-bold text-slate-200 transition hover:bg-slate-800',
+                  collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-3 px-3 py-2.5',
+                )}
+              >
+                <link.icon className="h-4 w-4 shrink-0" />
+                {!collapsed && link.label}
+              </NavLink>
+            ))}
+          </div>
+          <div className={cn('mt-3 flex items-center border-t border-slate-800 pt-3', collapsed ? 'justify-center' : 'gap-3 px-1')}>
+            {!collapsed && <>
+              <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600/20 text-xs font-bold text-blue-300">{user?.nom?.charAt(0) || '?'}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-slate-200">{user?.nom}</p>
+                <p className="truncate text-[10px] text-slate-400">{user?.role ? ROLE_LABELS[user.role] : ''}</p>
+              </div>
+            </>}
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Se déconnecter"
+              title={collapsed ? undefined : 'Se déconnecter'}
+              {...tooltipEvents('Se déconnecter')}
+              className={cn('grid shrink-0 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-400', collapsed ? 'h-11 w-11' : 'h-9 w-9')}
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </aside>
+      {collapsed && tooltip && createPortal(
+        <span
+          aria-hidden="true"
+          className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-950 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xl"
+          style={{ left: tooltip.left, top: tooltip.top }}
+        >
+          {tooltip.label}
+        </span>,
+        document.body,
+      )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -214,9 +293,12 @@ export function AppLayout() {
         <header className="flex items-center justify-between gap-2 px-3 py-3 sm:px-5 sm:py-3.5 bg-white border-b border-gray-200/80 shadow-2xs">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
               className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-xl"
               aria-label="Ouvrir le menu"
+              aria-expanded={sidebarOpen}
+              aria-controls="impayes-sidebar"
             >
               <Menu className="w-5 h-5" />
             </button>
