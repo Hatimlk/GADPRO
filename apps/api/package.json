@@ -7,6 +7,7 @@
     "dev": "node --env-file=../../.env --watch src/server.js",
     "start": "node --env-file=../../.env src/server.js",
     "test": "vitest run",
+    "sync-erp": "node --env-file=../../.env src/domains/impayes/scripts/syncErpToApp.js",
     "migrate:central": "node --env-file=../../.env src/scripts/migrate-central.js",
     "migrate:logistics": "node --env-file=../../.env src/scripts/migrate-logistics.js",
     "migrate:users": "node --env-file=../../.env ../../database/scripts/migrate-users.js"
