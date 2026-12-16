@@ -16,6 +16,7 @@ import impayesExport from './domains/impayes/routes/export.js';
 import impayesErp from './domains/impayes/routes/erp.js';
 import impayesErpSync from './domains/impayes/routes/erpSync.js';
 import impayesCron from './domains/impayes/routes/cron.js';
+import { auditContextMiddleware as impayesAuditContext } from './domains/impayes/middleware/audit.js';
 
 const require = createRequire(import.meta.url);
 const chequeRoutes = {
@@ -62,6 +63,7 @@ app.use('/api/cheques/users', authenticate, requireModule('cheques', 'admin'), c
 app.use('/api/consommations', authenticate, requireModuleForRequest('cheques'), chequeRoutes.consumptions);
 
 const impayesAccess = [authenticate, requireModuleForRequest('impayes')];
+app.use('/api/impayes', impayesAuditContext);
 app.use('/api/impayes/dossiers', ...impayesAccess, impayesDossiers);
 app.use('/api/impayes/admin', ...impayesAccess, impayesAdmin);
 app.use('/api/impayes/export', ...impayesAccess, impayesExport);

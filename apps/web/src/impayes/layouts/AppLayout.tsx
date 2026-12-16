@@ -41,7 +41,7 @@ export function AppLayout() {
   const { user, logout } = useAuth();
   const { currentUser } = useApp();
   const navigate = useNavigate();
-  const { rappels, dormants, contentieux } = useAlerts();
+  const { rappels } = useAlerts();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
   const [compactPreference, setCompactPreference] = useState(() => localStorage.getItem(SIDEBAR_PREFERENCE) === 'true');
@@ -51,7 +51,7 @@ export function AppLayout() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const alertCount = rappels.length + dormants.length + contentieux.length;
+  const alertCount = rappels.length;
 
   useEffect(() => {
     const media = window.matchMedia(DESKTOP_QUERY);

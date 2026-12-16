@@ -3,8 +3,6 @@ import { api } from '../services/api';
 
 export function useAlerts() {
   const [rappels, setRappels] = useState<any[]>([]);
-  const [dormants, setDormants] = useState<any[]>([]);
-  const [contentieux, setContentieux] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async (silent = false) => {
@@ -12,8 +10,6 @@ export function useAlerts() {
       if (!silent) setLoading(true);
       const data = await api.getAlerts();
       setRappels(data.rappels || []);
-      setDormants(data.dormants || []);
-      setContentieux(data.contentieux || []);
     } catch (err) {
       console.error('Erreur chargement alertes:', err);
     } finally {
@@ -27,6 +23,6 @@ export function useAlerts() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  return { rappels, dormants, contentieux, loading, refresh };
+  return { rappels, loading, refresh };
 }
 

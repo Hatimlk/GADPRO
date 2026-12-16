@@ -23,13 +23,34 @@ import {
 const router = Router();
 router.use(authenticateToken);
 
+function smtpFailureMessage(error) {
+  const code = String(error?.code || '').toUpperCase();
+  const responseCode = Number(error?.responseCode || 0);
+  if (code === 'EMAIL_CONFIG_INVALID') {
+    return error.message;
+  }
+  if (code === 'EAUTH' || responseCode === 534 || responseCode === 535) {
+    return "Authentification SMTP refusée. Vérifiez SMTP_USER et SMTP_PASS.";
+  }
+  if (['ESOCKET', 'ECONNECTION', 'ETIMEDOUT', 'ECONNREFUSED'].includes(code)) {
+    return 'Connexion au serveur SMTP impossible. Vérifiez SMTP_HOST, SMTP_PORT et SMTP_SECURE.';
+  }
+  if (code === 'ETLS') {
+    return 'La négociation TLS a échoué. Vérifiez le port et le mode TLS du serveur SMTP.';
+  }
+  if ([550, 551, 553].includes(responseCode)) {
+    return "Le serveur SMTP a refusé l’adresse. Vérifiez le destinataire et l’autorisation d’utiliser SMTP_FROM_EMAIL.";
+  }
+  return `Échec SMTP${code ? ` (${code}${responseCode ? `/${responseCode}` : ''})` : ''}. Consultez les journaux du serveur.`;
+}
+
 router.post('/smtp/test', requireRole('admin'), async (req, res) => {
   try {
     const result = await sendSmtpTestEmail({ to: req.user.email, nom: req.user.nom });
     res.json(result);
   } catch (err) {
-    console.error('Erreur test SMTP:', err.message);
-    res.status(503).json({ error: 'Échec du test SMTP. Vérifiez EMAIL_MODE et la configuration SMTP.' });
+    console.error('Erreur test SMTP:', err.code || 'UNKNOWN', err.responseCode || '', err.message);
+    res.status(503).json({ error: smtpFailureMessage(err) });
   }
 });
 
@@ -390,7 +411,7 @@ router.get('/audit-logs', requireRole('admin'), validateQuery(auditLogQuerySchem
     if (dossier_id) { conditions.push(`al.dossier_id = $${idx}`); params.push(dossier_id); idx++; }
     if (action_type) { conditions.push(`al.action_type = $${idx}`); params.push(action_type); idx++; }
     if (date_debut) { conditions.push(`al.date_action >= $${idx}`); params.push(date_debut); idx++; }
-    if (date_fin) { conditions.push(`al.date_action <= $${idx}`); params.push(date_fin); idx++; }
+    if (date_fin) { conditions.push(`al.date_action < ($${idx}::date + INTERVAL '1 day')`); params.push(date_fin); idx++; }
 
     const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : '';
 
@@ -409,19 +430,6 @@ router.get('/audit-logs', requireRole('admin'), validateQuery(auditLogQuerySchem
       totalPages: Math.ceil(parseInt(countResult.rows[0].count) / parseInt(limit)),
     });
   } catch (err) {
-    res.status(500).json({ error: 'Erreur serveur' });
-  }
-});
-
-router.delete('/audit-logs/:id', requireRole('admin'), async (req, res) => {
-  try {
-    const existing = await query('SELECT id FROM audit_logs WHERE id = $1', [req.params.id]);
-    if (!existing.rows[0]) return res.status(404).json({ error: "Entrée d'audit introuvable" });
-
-    await query('DELETE FROM audit_logs WHERE id = $1', [req.params.id]);
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Erreur suppression audit:', err.message);
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

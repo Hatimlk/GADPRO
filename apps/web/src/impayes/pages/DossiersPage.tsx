@@ -31,6 +31,7 @@ export default function DossiersPage() {
   const [searchInput, setSearchInput] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [sortField, setSortField] = useState<'date_facture' | 'date_echeance'>('date_facture');
   const [sortOrder, setSortOrder] = useState<'DESC' | 'ASC'>('DESC');
 
   const [commerciaux, setCommerciaux] = useState<{ id: string; nom: string }[]>([]);
@@ -70,7 +71,7 @@ export default function DossiersPage() {
         page: String(page),
         limit: '15',
         search,
-        sort: 'date_echeance',
+        sort: sortField,
         order: sortOrder,
         ...filters,
       };
@@ -83,7 +84,7 @@ export default function DossiersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, filters, sortOrder]);
+  }, [page, search, filters, sortField, sortOrder]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -207,8 +208,13 @@ export default function DossiersPage() {
     setPage(1);
   };
 
-  const toggleEcheanceSort = () => {
-    setSortOrder((current) => current === 'DESC' ? 'ASC' : 'DESC');
+  const toggleSort = (field: 'date_facture' | 'date_echeance') => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'DESC' ? 'ASC' : 'DESC');
+    } else {
+      setSortField(field);
+      setSortOrder('DESC');
+    }
     setPage(1);
   };
 
@@ -249,11 +255,13 @@ export default function DossiersPage() {
           </Button>
           <Button
             variant="outline"
-            onClick={toggleEcheanceSort}
+            onClick={() => toggleSort('date_echeance')}
             title="Trier par date d’échéance"
           >
             <ArrowUpDown className="w-4 h-4" />
-            <span className="hidden sm:inline">Échéance {sortOrder === 'DESC' ? '↓' : '↑'}</span>
+            <span className="hidden sm:inline">
+              Échéance {sortField === 'date_echeance' && (sortOrder === 'DESC' ? '↓' : '↑')}
+            </span>
           </Button>
           {hasFilters && (
             <Button variant="danger" onClick={clearFilters}>
@@ -392,7 +400,8 @@ export default function DossiersPage() {
                     <StatusBadge statut={d.statut} />
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-                    <div><span className="block text-gray-400">Montant</span><span className="font-mono font-bold text-gray-900">{formatMontant(d.montant)}</span></div>
+                    <div><span className="block text-gray-400">Total</span><span className="font-mono font-bold text-gray-900">{formatMontant(d.total ?? d.montant)}</span></div>
+                    <div><span className="block text-gray-400">Solde impayé</span><span className="font-mono font-bold text-gray-900">{formatMontant(d.montant)}</span></div>
                     <div><span className="block text-gray-400">Banque</span><span className="font-medium text-gray-700">{d.banque}</span></div>
                     <div><span className="block text-gray-400">Commercial</span><span className="font-medium text-gray-700">{d.commercial_nom || '-'}</span></div>
                     <div><span className="block text-gray-400">Date / retard</span><span className={cn('font-semibold', days >= 30 ? 'text-red-600' : days >= 7 ? 'text-amber-600' : 'text-gray-700')}>{d.date_facture ? formatDate(d.date_facture) : '-'} · {days}j</span></div>
@@ -405,24 +414,27 @@ export default function DossiersPage() {
           <Table>
             <Thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur">
               <tr>
-                <Th>Date de facture</Th>
-                <Th aria-sort={sortOrder === 'ASC' ? 'ascending' : 'descending'}>
-                  <button
-                    type="button"
-                    onClick={toggleEcheanceSort}
-                    className="inline-flex items-center gap-1 hover:text-brand-700"
-                    title="Inverser le tri par date d’échéance"
-                  >
-                    Échéance <span aria-hidden="true">{sortOrder === 'DESC' ? '↓' : '↑'}</span>
+                <Th aria-sort={sortField === 'date_facture' ? (sortOrder === 'ASC' ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="inline-flex items-center gap-1 hover:text-brand-700" onClick={() => toggleSort('date_facture')}>
+                    Date de facture
+                    <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                    <span aria-hidden="true">{sortField === 'date_facture' && (sortOrder === 'DESC' ? '↓' : '↑')}</span>
+                  </button>
+                </Th>
+                <Th aria-sort={sortField === 'date_echeance' ? (sortOrder === 'ASC' ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="inline-flex items-center gap-1 hover:text-brand-700" onClick={() => toggleSort('date_echeance')}>
+                    Échéance
+                    <ArrowUpDown className="w-3 h-3" aria-hidden="true" />
+                    <span aria-hidden="true">{sortField === 'date_echeance' && (sortOrder === 'DESC' ? '↓' : '↑')}</span>
                   </button>
                 </Th>
                 <Th>Banque</Th>
-                <Th align="right">Montant</Th>
+                <Th align="right">Total</Th>
+                <Th align="right">Solde impayé</Th>
                 <Th>Val</Th>
                 <Th>N Valeur</Th>
                 <Th>Partenaire</Th>
                 <Th className="hidden xl:table-cell">Porteur</Th>
-                <Th className="hidden 2xl:table-cell">Observation</Th>
                 <Th className="hidden xl:table-cell">Relation</Th>
                 <Th>Commercial</Th>
                 <Th>Statut</Th>
@@ -450,6 +462,7 @@ export default function DossiersPage() {
                   <Td>{d.date_facture ? formatDate(d.date_facture) : '-'}</Td>
                   <Td>{d.date_echeance ? formatDate(d.date_echeance) : '-'}</Td>
                   <Td className="font-medium">{d.banque}</Td>
+                  <Td align="right" className="font-mono">{formatMontant(d.total ?? d.montant)}</Td>
                   <Td align="right" className="font-mono">{formatMontant(d.montant)}</Td>
                   <Td>
                     <Badge
@@ -467,9 +480,6 @@ export default function DossiersPage() {
                     title={d.porteur || getPorteur(d.nom_tire, d.relation)}
                   >
                     {d.porteur || getPorteur(d.nom_tire, d.relation)}
-                  </Td>
-                  <Td className="hidden max-w-[260px] truncate text-gray-600 2xl:table-cell" title={d.observations || ''}>
-                    {d.observations?.split(' | Date facture :')[0] || ''}
                   </Td>
                   <Td className="hidden text-gray-600 xl:table-cell">{d.relation === 'CD' ? 'CD' : 'CDC'}</Td>
                   <Td className="text-gray-600 max-w-[150px] truncate">{d.commercial_nom || '-'}</Td>

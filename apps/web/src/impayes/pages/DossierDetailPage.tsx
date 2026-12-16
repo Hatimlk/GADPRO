@@ -345,7 +345,7 @@ export default function DossierDetailPage() {
                       <Badge tone="neutral" pill={false}>{action.type_action}</Badge>
                       <span className="text-xs text-gray-400">{formatDateTime(action.date_action)}</span>
                       {action.date_rappel && (
-                        <Badge tone={new Date(action.date_rappel) < new Date(new Date().toISOString().slice(0, 10)) ? 'danger' : 'warning'} pill={false}>
+                        <Badge tone="neutral" pill={false}>
                           Rappel : {formatDate(action.date_rappel)}
                         </Badge>
                       )}

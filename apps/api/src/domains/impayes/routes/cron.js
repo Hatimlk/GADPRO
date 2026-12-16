@@ -18,12 +18,14 @@ router.get('/action-reminders', async (req, res) => {
       FROM erp_actions a
       JOIN users auteur ON auteur.id = a.auteur_id
       JOIN erp_impayes_snapshot v ON v.erp_voucher_id = a.erp_voucher_id
-      WHERE a.date_rappel < CURRENT_DATE
+      LEFT JOIN erp_dossier_suivi s ON s.erp_voucher_id = a.erp_voucher_id
+      WHERE a.date_rappel < (NOW() AT TIME ZONE 'Africa/Casablanca')::date
         AND a.date_rappel_email_envoye IS NULL
         AND (a.date_rappel_email_en_cours IS NULL OR a.date_rappel_email_en_cours < NOW() - INTERVAL '1 hour')
         AND auteur.actif = true
         AND NULLIF(BTRIM(auteur.email), '') IS NOT NULL
         AND v.actif = true
+        AND COALESCE(s.statut, 'Attente retour du client') <> 'Contentieux'
       ORDER BY a.date_rappel, a.date_action
       LIMIT 100
       FOR UPDATE OF a SKIP LOCKED
@@ -41,9 +43,9 @@ router.get('/action-reminders', async (req, res) => {
 
   const ids = claimed.rows.map((row) => row.id);
   const reminders = await query(`
-    SELECT a.id, a.erp_voucher_id, a.contenu, a.type_action, a.date_rappel,
+    SELECT a.id, a.erp_voucher_id, a.contenu, a.type_action, a.date_rappel::text,
            auteur.nom AS auteur_nom, auteur.email AS auteur_email,
-           v.nom_tire, v.numero_valeur
+           v.nom_tire, v.numero_valeur, v.banque, v.type_valeur, v.total, v.montant, v.date_echeance::text
     FROM erp_actions a
     JOIN users auteur ON auteur.id = a.auteur_id
     JOIN erp_impayes_snapshot v ON v.erp_voucher_id = a.erp_voucher_id

@@ -9,7 +9,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import {
-  FolderOpen, TrendingUp, AlertTriangle, Clock, Download, Plus,
+  FolderOpen, TrendingUp, AlertTriangle, Download, Plus,
   FileText, CheckCircle2, Copy, Check, ArrowRight,
   CreditCard, Calendar as CalendarIcon, ShieldCheck, ChevronRight, User,
   ChevronLeft, X, BellRing, Info, Filter, Layers
@@ -616,7 +616,7 @@ export default function DashboardPage() {
         <div className="space-y-5">
 
           {/* Top Metric Cards Row */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             <Card className="flex min-h-[142px] items-start gap-3.5 border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md xl:flex-col xl:gap-3">
               <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center flex-shrink-0">
                 <Layers className="w-6 h-6" />
@@ -647,17 +647,6 @@ export default function DashboardPage() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Lettres de change</p>
                 <p className="mt-1 whitespace-nowrap text-base font-extrabold leading-tight text-slate-950">{formatMontant(lcnData.total_montant)}</p>
                 <p className="mt-1 text-xs font-semibold text-slate-500">{lcnData.count} dossiers</p>
-              </div>
-            </Card>
-
-            <Card className="flex min-h-[142px] items-start gap-3.5 border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md xl:flex-col xl:gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
-                <Clock className="w-6 h-6" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Dormants (7 j+)</p>
-                <p className="mt-1 text-xl font-extrabold leading-tight text-slate-950">{stats.dossiersDormants}</p>
-                <p className="mt-1 text-xs font-semibold text-slate-500">dossiers à relancer</p>
               </div>
             </Card>
 
