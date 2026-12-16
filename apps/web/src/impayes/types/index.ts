@@ -84,9 +84,27 @@ export interface DashboardStats {
   evolutionAnnuelle?: EvolutionPoint[];
 }
 
+export interface Rappel extends Dossier {
+  action_id: string;
+  action_contenu: string;
+  action_type: string;
+  date_rappel: string;
+}
+
 export interface Alerts {
-  rappels: (Dossier & { action_id: string; action_contenu: string; action_type: string; date_rappel: string })[];
+  rappels: Rappel[];
+  rappelsPasses?: Rappel[];
   contentieux: Dossier[];
+}
+
+export interface AppNotification {
+  id: string;
+  dossier_id: string;
+  titre: string;
+  message: string;
+  lu: boolean;
+  a_compter: boolean;
+  date_creation: string;
 }
 
 export interface BanqueRef {

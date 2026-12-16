@@ -1,4 +1,6 @@
-﻿const API_BASE = `${(import.meta as any).env?.VITE_API_URL || '/api'}/impayes`;
+import type { Alerts, AppNotification } from '../types';
+
+const API_BASE = `${(import.meta as any).env?.VITE_API_URL || '/api'}/impayes`;
 
 type RefreshResponse = { accessToken: string; refreshToken?: string };
 
@@ -120,8 +122,8 @@ export const api = {
 
   // Stats & Alerts
   getStats: (params: Record<string, string> = {}) => request<any>(`/erp/stats?${new URLSearchParams(params).toString()}`),
-  getAlerts: () => request<any>('/erp/alerts'),
-  getNotifications: () => request<{ notifications: any[]; unreadCount: number }>('/erp/notifications'),
+  getAlerts: (historique = false) => request<Alerts>(historique ? '/erp/alerts?historique=true' : '/erp/alerts'),
+  getNotifications: () => request<{ notifications: AppNotification[]; unreadCount: number }>('/erp/notifications'),
   markNotificationRead: (id: string) =>
     request<any>(`/erp/notifications/${id}/read`, { method: 'PATCH' }),
   markAllNotificationsRead: () =>

@@ -8,6 +8,7 @@ import { sendCommercialActionNotification } from '../services/mailer.js';
 import { normalizeCommercialIdentity, normalizedCommercialIdentitySql, shouldUseCommercialScope } from '../services/commercialIdentity.js';
 
 const router = Router();
+const casablancaTodaySql = "(NOW() AT TIME ZONE 'Africa/Casablanca')::date";
 router.use(authenticateToken);
 router.use(async (_req, res, next) => {
   try {
@@ -209,7 +210,9 @@ router.get('/calendrier', async (req, res) => {
 router.get('/notifications', async (req, res) => {
   const result = await query(
     `SELECT id, ('erp-' || erp_voucher_id) AS dossier_id, action_id, titre, message,
-            lu, date_creation, date_lecture
+            lu, date_creation, date_lecture,
+            (NOT lu AND (titre <> 'Nouvelle relance'
+              OR (date_creation AT TIME ZONE 'Africa/Casablanca')::date >= ${casablancaTodaySql})) AS a_compter
      FROM notifications
      WHERE user_id = $1
      ORDER BY date_creation DESC
@@ -218,7 +221,7 @@ router.get('/notifications', async (req, res) => {
   );
   res.json({
     notifications: result.rows,
-    unreadCount: result.rows.filter((notification) => !notification.lu).length,
+    unreadCount: result.rows.filter((notification) => notification.a_compter).length,
   });
 });
 
@@ -249,12 +252,14 @@ router.get('/alerts', async (req, res) => {
     const base = `FROM erp_impayes_snapshot v
       LEFT JOIN erp_dossier_suivi s ON s.erp_voucher_id = v.erp_voucher_id
       LEFT JOIN users u ON u.id = s.commercial_id`;
-    const [rappels, contentieux] = await Promise.all([
-      query(`SELECT v.*, s.statut AS suivi_statut, s.observations AS suivi_observations,
+    const rappelFields = `v.*, s.statut AS suivi_statut, s.observations AS suivi_observations,
           s.commercial_id, s.date_derniere_action, s.date_creation AS suivi_date_creation,
           s.date_derniere_modification, u.nom AS suivi_commercial_nom,
           a.id AS action_id, a.contenu AS action_contenu, a.type_action AS action_type,
-          a.date_rappel::text AS date_rappel
+          a.date_rappel::text AS date_rappel`;
+    const includeHistory = req.query.historique === 'true';
+    const [rappels, contentieux, rappelsPasses] = await Promise.all([
+      query(`SELECT ${rappelFields}
         ${base}
         JOIN LATERAL (
           SELECT action.id, action.contenu, action.type_action, action.date_rappel
@@ -263,7 +268,7 @@ router.get('/alerts', async (req, res) => {
           ORDER BY action.date_action DESC, action.date_creation DESC, action.id DESC
           LIMIT 1
         ) a ON true
-        ${where} AND a.date_rappel = (NOW() AT TIME ZONE 'Africa/Casablanca')::date
+        ${where} AND a.date_rappel = ${casablancaTodaySql}
           AND COALESCE(s.statut, 'Attente retour du client') <> 'Contentieux'
         ORDER BY a.date_rappel, v.nom_tire`, params),
       query(`SELECT v.*, s.statut AS suivi_statut, s.observations AS suivi_observations,
@@ -272,15 +277,24 @@ router.get('/alerts', async (req, res) => {
         ${base} ${where}
           AND COALESCE(s.statut, 'Attente retour du client') = 'Pré-contentieux'
         ORDER BY v.montant DESC`, params),
+      includeHistory
+        ? query(`SELECT ${rappelFields} ${base}
+          JOIN erp_actions a ON a.erp_voucher_id = v.erp_voucher_id
+          ${where} AND a.date_rappel < ${casablancaTodaySql}
+            AND COALESCE(s.statut, 'Attente retour du client') <> 'Contentieux'
+          ORDER BY a.date_rappel DESC, a.date_action DESC, a.id DESC`, params)
+        : null,
     ]);
+    const mapRappel = (row) => ({
+      ...mapDossier(row),
+      action_id: row.action_id,
+      action_contenu: row.action_contenu,
+      action_type: row.action_type,
+      date_rappel: row.date_rappel,
+    });
     res.json({
-      rappels: rappels.rows.map((row) => ({
-        ...mapDossier(row),
-        action_id: row.action_id,
-        action_contenu: row.action_contenu,
-        action_type: row.action_type,
-        date_rappel: row.date_rappel,
-      })),
+      rappels: rappels.rows.map(mapRappel),
+      ...(rappelsPasses && { rappelsPasses: rappelsPasses.rows.map(mapRappel) }),
       contentieux: contentieux.rows.map(mapDossier),
     });
   } catch (error) {
