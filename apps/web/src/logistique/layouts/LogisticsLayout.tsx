@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import { Link, matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3, Bell, ChevronDown, ClipboardList, FileCheck2,
-  Fuel, Grid2X2, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings,
-  ShieldCheck, Truck, Upload, UsersRound, Warehouse, Wrench, X,
+  Fuel, History, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Settings,
+  Truck, Upload, UsersRound, Warehouse, Wrench, X,
   type LucideIcon,
 } from 'lucide-react';
+import { GlobalHeader } from '../../components/layout/GlobalHeader';
+import { getRoleLabel } from '../../lib/workspaces';
 import { ProgadBrand } from '../../components/ProgadBrand';
 import { useApp } from '../../lib/AppContext';
 import { cn } from '../../lib/utils';
@@ -51,12 +53,6 @@ const groups: NavGroup[] = [
     { to: '/logistique/audit', label: 'Historique & audit', icon: History, permissions: ['audit.read'] },
   ] },
 ];
-
-const roleLabels: Record<string, string> = {
-  logistics_admin: 'Administrateur Logistique', fleet_manager: 'Gestionnaire de parc',
-  maintenance_manager: 'Responsable maintenance', logistics_operator: 'Opérateur logistique',
-  finance: 'Finance', read_only: 'Lecture seule',
-};
 
 export function LogisticsLayout() {
   const { currentUser, logout } = useApp();
@@ -120,7 +116,6 @@ export function LogisticsLayout() {
   const openNotification=async(item:LogisticsNotification)=>{if(item.status==='unread'){await logisticsApi.patch(`/notifications/${item.id}/read`,{}).catch(()=>undefined);setUnreadCount(value=>Math.max(0,value-1));setNotifications(values=>values.map(value=>value.id===item.id?{...value,status:'read'}:value));}setNotificationsOpen(false);if(item.action_url)navigate(item.action_url);};
   const readAll=async()=>{await logisticsApi.patch('/notifications/actions/read-all',{});setUnreadCount(0);setNotifications(values=>values.map(value=>({...value,status:'read'})));};
 
-  const handleLogout = async () => { await logout(); navigate('/login'); };
 
   return <div className="flex h-[100dvh] bg-[#f4f6f9] text-slate-900">
     {sidebarOpen && <button type="button" aria-label="Fermer la navigation" className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden" onClick={() => setSidebarOpen(false)} />}
@@ -136,9 +131,7 @@ export function LogisticsLayout() {
       )}
     >
       <div className={cn('relative flex h-[104px] shrink-0 items-center justify-between border-b border-slate-800/80 px-5', collapsed && 'justify-center px-3')}>
-        <Link to="/dashboard" aria-label="Accueil PROGAD" onClick={closeSidebar}>
           <ProgadBrand tone="dark" variant={collapsed ? 'compact' : 'full'} className={collapsed ? 'w-[38px]' : 'w-[174px]'} />
-        </Link>
         {!collapsed && <p className="absolute bottom-3 left-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">Logistique &amp; GMAO</p>}
         <button
           type="button"
@@ -205,32 +198,19 @@ export function LogisticsLayout() {
         })}
       </nav>
       <div className="shrink-0 border-t border-slate-800 p-3">
-        <Link
-          to="/dashboard"
-          onClick={closeSidebar}
-          aria-label={collapsed ? 'Retour au cockpit' : undefined}
-          {...tooltipEvents('Retour au cockpit')}
-          className={cn(
-            'flex items-center rounded-xl border border-slate-700/70 text-xs font-bold text-slate-200 transition hover:bg-slate-800',
-            collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-3 px-3 py-2.5',
-          )}
-        >
-          <Grid2X2 className="h-4 w-4 shrink-0" />
-          {!collapsed && 'Retour au cockpit'}
-        </Link>
         <div className={cn('mt-3 flex items-center border-t border-slate-800 pt-3', collapsed ? 'justify-center' : 'gap-3 px-1')}>
           {!collapsed && <>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600/20 text-xs font-bold text-blue-300">{initials}</span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold text-slate-200">{currentUser?.name}</p>
-              <p className="truncate text-[10px] text-slate-400">{roleLabels[access?.role || ''] || access?.role}</p>
+              <p className="truncate text-[10px] text-slate-400">{getRoleLabel(access?.role ?? '')}</p>
             </div>
           </>}
           <button
             type="button"
             title={collapsed ? undefined : 'Se déconnecter'}
             aria-label="Se déconnecter"
-            onClick={() => { hideTooltip(); void handleLogout(); }}
+            onClick={() => { hideTooltip(); void logout(); }}
             {...tooltipEvents('Se déconnecter')}
             className={cn('grid shrink-0 place-items-center rounded-xl text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-400', collapsed ? 'h-11 w-11' : 'h-9 w-9')}
           >
@@ -250,18 +230,20 @@ export function LogisticsLayout() {
       document.body,
     )}
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir la navigation" aria-expanded={sidebarOpen} aria-controls="logistics-sidebar" className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600 lg:hidden">
-            <Menu className="h-5 w-5" />
-          </button>
-          <div>
-            <p className="text-sm font-black text-slate-900">Logistique &amp; GMAO</p>
-            <p className="hidden text-[11px] text-slate-500 sm:block">Parc, maintenance et coûts opérationnels</p>
-          </div>
-        </div>
-        <div className="relative flex items-center gap-2"><span className="hidden items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700 sm:flex"><ShieldCheck className="h-4 w-4" /> Session sécurisée</span><button type="button" onClick={()=>{setNotificationsOpen(value=>!value);void loadNotifications();}} title="Notifications" aria-label={`${unreadCount} notification(s) non lue(s)`} className="relative grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600"><Bell className="h-4 w-4" />{unreadCount>0&&<span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-[10px] font-black leading-5 text-white">{unreadCount>99?'99+':unreadCount}</span>}</button>{notificationsOpen&&<><button aria-label="Fermer" className="fixed inset-0 z-40" onClick={()=>setNotificationsOpen(false)}/><div className="absolute right-0 top-12 z-50 w-[min(92vw,390px)] overflow-hidden rounded-2xl border bg-white shadow-2xl"><div className="flex items-center justify-between border-b p-4"><div><p className="text-sm font-black">Notifications</p><p className="text-[11px] text-slate-500">{unreadCount} non lue(s)</p></div>{unreadCount>0&&<button onClick={()=>void readAll()} className="text-xs font-bold text-blue-600">Tout marquer comme lu</button>}</div><div className="max-h-[420px] overflow-y-auto">{notifications.length===0?<p className="p-8 text-center text-sm text-slate-500">Aucune notification.</p>:notifications.map(item=><button key={item.id} onClick={()=>void openNotification(item)} className={`block w-full border-b p-4 text-left hover:bg-slate-50 ${item.status==='unread'?'bg-blue-50/50':''}`}><div className="flex gap-3"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.severity==='critical'?'bg-red-500':item.severity==='warning'?'bg-amber-500':'bg-blue-500'}`}/><div><p className="text-sm font-bold">{item.title}</p><p className="mt-1 line-clamp-2 text-xs text-slate-600">{item.message}</p><p className="mt-1.5 text-[10px] text-slate-400">{new Date(item.created_at).toLocaleString('fr-FR')}</p></div></div></button>)}</div></div></>}</div>
-      </header>
+      <GlobalHeader navigation={
+        <button type="button" onClick={() => setSidebarOpen(true)}
+          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+          aria-label="Ouvrir la navigation" aria-expanded={sidebarOpen} aria-controls="logistics-sidebar">
+          <Menu className="size-5" />
+        </button>
+      } notifications={
+        <div className="relative" onKeyDown={(event) => {
+            if (event.key === 'Escape' && notificationsOpen) {
+              setNotificationsOpen(false);
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}><button type="button" onClick={()=>{setNotificationsOpen(value=>!value);void loadNotifications();}} title="Notifications" aria-expanded={notificationsOpen} aria-label={`${unreadCount} notification(s) non lue(s)`} className="relative grid h-10 w-10 place-items-center rounded-xl border border-slate-200 text-slate-600"><Bell className="h-4 w-4" />{unreadCount>0&&<span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-[10px] font-black leading-5 text-white">{unreadCount>99?'99+':unreadCount}</span>}</button>{notificationsOpen&&<><button aria-label="Fermer" className="fixed inset-0 z-40" onClick={()=>setNotificationsOpen(false)}/><div className="fixed inset-x-3 top-[66px] z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[390px] overflow-hidden rounded-2xl border bg-white shadow-2xl"><div className="flex items-center justify-between border-b p-4"><div><p className="text-sm font-black">Notifications</p><p className="text-[11px] text-slate-500">{unreadCount} non lue(s)</p></div>{unreadCount>0&&<button onClick={()=>void readAll()} className="text-xs font-bold text-blue-600">Tout marquer comme lu</button>}</div><div className="max-h-[420px] overflow-y-auto">{notifications.length===0?<p className="p-8 text-center text-sm text-slate-500">Aucune notification.</p>:notifications.map(item=><button key={item.id} onClick={()=>void openNotification(item)} className={`block w-full border-b p-4 text-left hover:bg-slate-50 ${item.status==='unread'?'bg-blue-50/50':''}`}><div className="flex gap-3"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.severity==='critical'?'bg-red-500':item.severity==='warning'?'bg-amber-500':'bg-blue-500'}`}/><div><p className="text-sm font-bold">{item.title}</p><p className="mt-1 line-clamp-2 text-xs text-slate-600">{item.message}</p><p className="mt-1.5 text-[10px] text-slate-400">{new Date(item.created_at).toLocaleString('fr-FR')}</p></div></div></button>)}</div></div></>}</div>
+      } />
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8"><Outlet /></main>
     </div>
   </div>;

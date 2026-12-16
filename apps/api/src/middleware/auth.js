@@ -3,9 +3,14 @@ import { verifyAccess } from '../security.js';
 import crypto from 'node:crypto';
 
 export async function authenticate(req, res, next) {
+  let decoded;
   try {
     const bearer = req.get('authorization')?.startsWith('Bearer ') ? req.get('authorization').slice(7) : null;
-    const decoded = verifyAccess(req.cookies.gadimat_access || bearer || '');
+    decoded = verifyAccess(req.cookies.gadimat_access || bearer || '');
+  } catch {
+    return res.status(401).json({ error: 'Authentification requise.' });
+  }
+  try {
     const result = await centralQuery(
       `SELECT u.id,u.name,u.email,u.active,u.platform_admin,u.session_version,s.revoked_at,s.expires_at
        FROM users u JOIN sessions s ON s.id=$2 AND s.user_id=u.id WHERE u.id=$1`,
@@ -18,8 +23,8 @@ export async function authenticate(req, res, next) {
     req.identity = user;
     req.sessionId = decoded.sid;
     next();
-  } catch {
-    res.status(401).json({ error: 'Authentification requise.' });
+  } catch (error) {
+    next(error);
   }
 }
 

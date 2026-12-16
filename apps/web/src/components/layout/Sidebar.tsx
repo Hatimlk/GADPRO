@@ -1,12 +1,13 @@
 import { Link, useLocation } from "react-router-dom";
 import {
   Users, Printer, CalendarDays, LayoutDashboard, Briefcase, UserCog,
-  FileEdit, BookOpen, FileCheck, Clock, LogOut, Send, Droplets,
-  PanelLeftClose, PanelLeftOpen, Grid2X2
+  BookOpen, FileCheck, Clock, LogOut, Send, Droplets,
+  PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/AppContext";
 import { ProgadBrand } from "@/components/ProgadBrand";
+import { hasPermission } from "@/lib/workspaces";
 
 const NAV_GROUPS = [
   {
@@ -37,18 +38,21 @@ const NAV_GROUPS = [
 
 type SidebarProps = {
   className?: string;
+  inert?: boolean;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   onNavigate?: () => void;
 };
 
-export function Sidebar({ className, collapsed = false, onToggleCollapsed, onNavigate }: SidebarProps) {
+export function Sidebar({ className, inert, collapsed = false, onToggleCollapsed, onNavigate }: SidebarProps) {
   const location = useLocation();
   const { currentUser, logout } = useApp();
   const hasCheques = currentUser?.accesses?.some((access) => access.module === "cheques");
 
   return (
     <aside
+      id="cheques-sidebar"
+      inert={inert}
       data-collapsed={collapsed}
       className={cn(
         "group/sidebar flex h-[100dvh] w-[280px] flex-col overflow-visible border-r border-slate-800 bg-[#0b1220] text-slate-300 shadow-2xl shadow-slate-950/20 transition-[width,transform] duration-300 ease-out md:w-[264px]",
@@ -79,7 +83,7 @@ export function Sidebar({ className, collapsed = false, onToggleCollapsed, onNav
             <div className={cn("space-y-1", !collapsed && "rounded-2xl bg-slate-800/25 p-1.5")}>
               {group.items.map((item) => {
                 if (item.requiredModule === "cheques" && !hasCheques) return null;
-                if (item.path === "/cheques/roles" && currentUser?.role !== "Administrateur") return null;
+                if (item.path === "/cheques/roles" && (currentUser?.role !== "Administrateur" || !hasPermission(currentUser.accesses?.find((access) => access.module === "cheques"), "admin"))) return null;
                 const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
 
                 return (
@@ -111,18 +115,6 @@ export function Sidebar({ className, collapsed = false, onToggleCollapsed, onNav
             </div>
           </div>
         ))}
-
-        <div className="mx-2 my-4 border-t border-slate-800" />
-        <div className={cn("mb-3 grid gap-2", !collapsed && "px-1")}>
-          <Link to="/dashboard" onClick={onNavigate} title={collapsed ? "Accueil PROGAD" : undefined} className={cn("flex items-center rounded-xl border border-slate-700/70 font-bold text-slate-200 transition hover:border-slate-600 hover:bg-slate-800", collapsed ? "mx-auto h-11 w-11 justify-center" : "gap-3 px-3 py-2.5 text-xs")}>
-            <Grid2X2 className="h-4 w-4 shrink-0" />{!collapsed && "Accueil PROGAD"}
-          </Link>
-          {currentUser?.accesses?.some((access) => access.module === "impayes") && (
-            <Link to="/impayes" onClick={onNavigate} title={collapsed ? "Suivi des impayés" : undefined} className={cn("flex items-center rounded-xl bg-blue-600 font-bold text-white transition hover:bg-blue-500", collapsed ? "mx-auto h-11 w-11 justify-center" : "gap-3 px-3 py-2.5 text-xs")}>
-              <FileEdit className="h-4 w-4 shrink-0" />{!collapsed && "Suivi des impayés"}
-            </Link>
-          )}
-        </div>
 
         <div className={cn("tour-user-profile flex items-center border-t border-slate-800 pt-4", collapsed ? "justify-center" : "justify-between px-3")}>
           {!collapsed && <div className="min-w-0">

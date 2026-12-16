@@ -1,8 +1,8 @@
-﻿import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { createPortal } from 'react-dom';
 import { ProgadBrand } from '../../components/ProgadBrand';
-import { useApp } from '../../lib/AppContext';
+import { GlobalHeader } from '../../components/layout/GlobalHeader';
 import { ROLE_LABELS, cn } from '../utils';
 import { useAlerts } from '../hooks/useAlerts';
 import { api } from '../services/api';
@@ -13,16 +13,12 @@ import {
   Bell,
   Settings,
   LogOut,
-  Grid2X2,
   Menu,
   Scale,
   User,
-  ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
   X,
-  ChevronDown,
-  Mail,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -31,7 +27,6 @@ const DESKTOP_QUERY = '(min-width: 64rem)';
 
 export function AppLayout() {
   const { user, logout } = useAuth();
-  const { currentUser } = useApp();
   const navigate = useNavigate();
   const { rappels } = useAlerts();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -39,7 +34,6 @@ export function AppLayout() {
   const [compactPreference, setCompactPreference] = useState(() => localStorage.getItem(SIDEBAR_PREFERENCE) === 'true');
   const [tooltip, setTooltip] = useState<{ label: string; left: number; top: number } | null>(null);
   const collapsed = isDesktop && compactPreference;
-  const [accountOpen, setAccountOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const unreadCount = notifications.filter((notification) => notification.a_compter).length;
@@ -118,12 +112,10 @@ export function AppLayout() {
   const handleLogout = async () => {
     hideTooltip();
     await logout();
-    navigate('/login');
   };
 
   const isCommercial = user?.role === 'commercial';
   const hasPersonalPortfolio = isCommercial || user?.role === 'responsable_recouvrement';
-  const hasInstances = currentUser?.accesses?.some((access) => access.module === 'cheques') ?? false;
 
   const links = [
       ...(isCommercial
@@ -146,11 +138,6 @@ export function AppLayout() {
           : []),
       ]),
     ];
-
-  const moduleLinks = [
-    { to: '/dashboard', icon: Grid2X2, label: 'Accueil PROGAD' },
-    ...(hasInstances ? [{ to: '/cheques', icon: FileText, label: 'Suivi des instances' }] : []),
-  ];
 
   return (
     <div className="flex h-[100dvh] bg-[#f5f7fb]">
@@ -227,24 +214,6 @@ export function AppLayout() {
         </nav>
 
         <div className="shrink-0 border-t border-slate-800 p-3">
-          <div className="grid gap-2">
-            {moduleLinks.map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                onClick={closeSidebar}
-                aria-label={link.label}
-                {...tooltipEvents(link.label)}
-                className={cn(
-                  'flex items-center rounded-xl border border-slate-700/70 text-xs font-bold text-slate-200 transition hover:bg-slate-800',
-                  collapsed ? 'mx-auto h-11 w-11 justify-center' : 'gap-3 px-3 py-2.5',
-                )}
-              >
-                <link.icon className="h-4 w-4 shrink-0" />
-                {!collapsed && link.label}
-              </NavLink>
-            ))}
-          </div>
           <div className={cn('mt-3 flex items-center border-t border-slate-800 pt-3', collapsed ? 'justify-center' : 'gap-3 px-1')}>
             {!collapsed && <>
               <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600/20 text-xs font-bold text-blue-300">{user?.nom?.charAt(0) || '?'}</span>
@@ -280,42 +249,27 @@ export function AppLayout() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Desktop & Mobile Header Bar */}
-        <header className="flex items-center justify-between gap-2 px-3 py-3 sm:px-5 sm:py-3.5 bg-white border-b border-gray-200/80 shadow-2xs">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-xl"
-              aria-label="Ouvrir le menu"
-              aria-expanded={sidebarOpen}
-              aria-controls="impayes-sidebar"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div>
-              <h2 className="text-base font-bold text-gray-900 tracking-tight sm:text-lg">Suivi des Impayés</h2>
-              <p className="hidden text-xs text-gray-500 sm:block">Dernière mise à jour : aujourd’hui</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Quick date display */}
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100/80 text-xs font-medium text-gray-600 border border-gray-200/50">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Session active: <span className="text-gray-900 font-semibold">{user?.nom}</span>
-            </div>
-
-            {/* Notification alert icon */}
-            <div className="relative">
+        <GlobalHeader navigation={
+          <button type="button" onClick={() => setSidebarOpen(true)}
+            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+            aria-label="Ouvrir le menu" aria-expanded={sidebarOpen} aria-controls="impayes-sidebar">
+            <Menu className="size-5" />
+          </button>
+        } notifications={
+            <div className="relative" onKeyDown={(event) => {
+            if (event.key === 'Escape' && notificationsOpen) {
+              setNotificationsOpen(false);
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}>
               <button
                 type="button"
                 onClick={() => {
                   setNotificationsOpen((open) => !open);
-                  setAccountOpen(false);
                   loadNotifications();
                 }}
                 className="relative p-2 text-gray-500 hover:text-brand-600 hover:bg-gray-100 rounded-xl transition-colors"
-                title="Notifications"
+                title="Notifications" aria-expanded={notificationsOpen}
                 aria-label={`${unreadCount} notification(s) non lue(s)`}
               >
                 <Bell className="w-5 h-5" />
@@ -329,7 +283,7 @@ export function AppLayout() {
               {notificationsOpen && (
                 <>
                   <button type="button" className="fixed inset-0 z-40 cursor-default" onClick={() => setNotificationsOpen(false)} aria-label="Fermer les notifications" />
-                  <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl shadow-slate-900/10">
+                  <div className="fixed inset-x-3 top-[66px] z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-[380px] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl shadow-slate-900/10">
                     <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
                       <div>
                         <p className="text-sm font-bold text-gray-950">Notifications</p>
@@ -364,75 +318,7 @@ export function AppLayout() {
               )}
             </div>
 
-            {/* Account menu */}
-            <div className="relative border-l border-gray-200 pl-2">
-              <button
-                type="button"
-                onClick={() => setAccountOpen((open) => !open)}
-                className="flex items-center gap-2 rounded-xl p-1.5 pr-2 text-left transition hover:bg-gray-100"
-                aria-expanded={accountOpen}
-                aria-label="Ouvrir le menu du compte"
-              >
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-indigo-600 text-xs font-bold text-white shadow-sm">
-                  {user?.nom?.charAt(0) || 'U'}
-                </div>
-                <div className="hidden min-w-0 sm:block">
-                  <p className="max-w-[150px] truncate text-xs font-bold text-gray-900">{user?.nom}</p>
-                  <p className="text-[10px] text-gray-500">{user?.role ? ROLE_LABELS[user.role] : ''}</p>
-                </div>
-                <ChevronDown className={cn('hidden h-4 w-4 text-gray-400 transition sm:block', accountOpen && 'rotate-180')} />
-              </button>
-
-              {accountOpen && (
-                <>
-                <button
-                  type="button"
-                  className="fixed inset-0 z-40 cursor-default"
-                  onClick={() => setAccountOpen(false)}
-                  aria-label="Fermer le menu du compte"
-                />
-                <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-72 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl shadow-slate-900/10">
-                  <div className="bg-gradient-to-br from-slate-50 to-brand-50/60 p-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-indigo-600 font-bold text-white shadow-sm">
-                        {user?.nom?.charAt(0) || 'U'}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-gray-950">{user?.nom}</p>
-                        <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-gray-500">
-                          <Mail className="h-3 w-3" /> {user?.email}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      {user?.role ? ROLE_LABELS[user.role] : ''}
-                    </div>
-                  </div>
-                  <div className="space-y-1 p-2">
-                    <button
-                      onClick={() => {
-                        navigate(isCommercial ? '/impayes/mes-dossiers' : '/impayes/dashboard');
-                        setAccountOpen(false);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100"
-                    >
-                      <User className="h-4 w-4 text-gray-400" />
-                      {isCommercial ? 'Mon portefeuille' : 'Mon espace de gestion'}
-                    </button>
-                    <button
-                      onClick={handleLogout}
-                      className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50"
-                    >
-                      <LogOut className="h-4 w-4" /> Se déconnecter
-                    </button>
-                  </div>
-                </div>
-                </>
-              )}
-            </div>
-          </div>
-        </header>
+        } />
 
         {/* Dynamic page outlet */}
         <main className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-3 sm:space-y-6 sm:p-4 md:p-6">

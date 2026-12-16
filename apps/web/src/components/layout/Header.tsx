@@ -1,13 +1,15 @@
 import { Bell, Search, X } from "lucide-react";
-import { COMPANY_NAME, useApp } from "@/lib/AppContext";
+import { useApp } from "@/lib/AppContext";
 import { useState, type FormEvent, useMemo, useRef, useEffect } from "react";
 import { differenceInDays, parseISO, addDays } from "date-fns";
 import type { Notification } from "@/lib/types";
 import { formatMAD } from "@/lib/utils";
 import { Trash2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { GlobalHeader } from "./GlobalHeader";
+import type { ReactNode } from "react";
 
-export function Header() {
+export function Header({ navigation }: { navigation: ReactNode }) {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
@@ -99,23 +101,18 @@ export function Header() {
   const totalCount = notifications.length;
 
   return (
-    <header className="h-[60px] border-b border-slate-200 bg-white flex items-center justify-between px-6 shrink-0">
-      <div className="flex items-center gap-4 flex-1">
-        <form onSubmit={handleSearch} className="relative w-64">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Rechercher (RIB, N°, Partenaire)..."
-            className="w-full pl-9 pr-4 py-[6px] bg-slate-50 border border-slate-200 rounded-[6px] text-[13px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-          />
-        </form>
-      </div>
-
-      <div className="flex items-center gap-5">
-        <div ref={notificationRef} className="relative">
+    <>
+      <GlobalHeader navigation={navigation} notifications={
+        <div ref={notificationRef} className="relative" onKeyDown={(event) => {
+            if (event.key === 'Escape' && showNotifications) {
+              setShowNotifications(false);
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}>
           <button
+            type="button"
+            aria-label={`Notifications (${totalCount})`}
+            aria-expanded={showNotifications}
             onClick={() => setShowNotifications((v) => !v)}
             className="relative p-2 text-slate-400 hover:text-slate-600 transition-colors rounded-full hover:bg-slate-100"
           >
@@ -130,7 +127,7 @@ export function Header() {
           {showNotifications && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
-              <div className="absolute right-0 top-full mt-2 w-[380px] bg-white rounded-xl shadow-lg border border-slate-200 z-50 max-h-[70vh] flex flex-col">
+              <div className="fixed inset-x-3 top-[66px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px] bg-white rounded-xl shadow-lg border border-slate-200 z-50 max-h-[70vh] flex flex-col">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
                   <h3 className="text-sm font-semibold text-slate-800">Notifications</h3>
                   <button
@@ -183,14 +180,21 @@ export function Header() {
           )}
         </div>
 
-        <div className="flex items-center gap-3 pl-5 border-l border-slate-200 text-[13px] font-semibold bg-slate-50 py-1.5 px-3 rounded-[6px]">
-          <div className="w-[24px] h-[24px] rounded-full bg-primary text-white flex items-center justify-center font-bold text-[11px]">
-            G
-          </div>
-          <span className="text-slate-700">{COMPANY_NAME}</span>
-        </div>
+      } />
+      <div className="hidden shrink-0 border-b border-slate-200 bg-white px-6 py-2 md:block">
+        <form onSubmit={handleSearch} className="relative w-full max-w-72">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            aria-label="Rechercher (RIB, numéro, partenaire)"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Rechercher (RIB, N°, Partenaire)..."
+            className="w-full pl-9 pr-4 py-[6px] bg-slate-50 border border-slate-200 rounded-[6px] text-[13px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+          />
+        </form>
       </div>
-    </header>
+    </>
   );
 }
 

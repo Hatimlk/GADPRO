@@ -1,6 +1,9 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import { Fragment, createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { BankAccount, Checkbook, Check, CheckStatus, CheckType, Instance } from "./types";
 import { api } from "./api";
+import { useLocation } from 'react-router-dom';
+import { ApiError, resetSessionRequests, SESSION_EXPIRED } from './sessionHttp';
+import { getAccessibleModules, hasPermission, isWithin } from './workspaces';
 
 export type UserRole = "Administrateur" | "Utilisateur";
 export type UserStatus = "Actif" | "Inactif";
@@ -41,6 +44,10 @@ interface AppContextType {
   currentUser: User | null;
   isAuthenticated: boolean;
   initialized: boolean;
+  sessionError: boolean;
+  logoutError: boolean;
+  signedOut: boolean;
+  retrySession: () => Promise<void>;
   login: (email: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
   refreshCurrentUser: () => Promise<void>;
@@ -69,19 +76,34 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | null>(null);
 
-async function loadAll(userRole?: UserRole) {
+async function loadAll(canManageUsers: boolean) {
   return Promise.all([
     api.get<BankAccount[]>('/bank-accounts'),
     api.get<Checkbook[]>('/checkbooks'),
     api.get<Check[]>('/checks'),
     api.get<PartnerListItem[]>('/partners'),
-    userRole === 'Administrateur' ? api.get<User[]>('/users').catch(() => []) : Promise.resolve([]),
+    canManageUsers ? api.get<User[]>('/users').catch(() => []) : Promise.resolve([]),
     api.get<Instance[]>('/instances'),
   ]);
 }
 
+type SessionUser = Omit<User, 'id' | 'role' | 'status'> & { id: string };
+
+function toUser(central: SessionUser): User {
+  const access = central.accesses?.find((item) => item.module === 'cheques');
+  return {
+    ...central, centralId: central.id, id: Number(access?.legacyUserId || 0),
+    role: (access?.role || 'Utilisateur') as UserRole, status: central.active === false ? 'Inactif' : 'Actif',
+  };
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [initialized, setInitialized] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const sessionRequest = useRef(0);
+  const { pathname } = useLocation();
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [checkbooks, setCheckbooks] = useState<Checkbook[]>([]);
   const [checks, setChecks] = useState<Check[]>([]);
@@ -89,96 +111,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [instances, setInstances] = useState<Instance[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const sessionAccount = useRef<string | undefined>(undefined);
 
   const isAuthenticated = currentUser !== null;
 
-  // Restore authentication check and data loading
-  useEffect(() => {
-    const initialize = async () => {
-      try {
-          const central = await api.get<any>('/auth/me');
-          const access = central.accesses?.find((item: any) => item.module === 'cheques');
-          const user: User = { ...central, centralId: central.id, id: Number(access?.legacyUserId || 0), role: (access?.role || 'Utilisateur') as UserRole, status: central.active === false ? 'Inactif' : 'Actif' };
-          setCurrentUser(user);
-          if (access) {
-          const [accounts, books, chks, partners, allUsers, allInstances] = await loadAll(user.role);
-          setBankAccounts(accounts);
-          setCheckbooks(books);
-          setChecks(chks);
-          setPartnerList(partners);
-          setUsers(allUsers);
-          setInstances(allInstances);
-          }
-        } catch (err) {
-          console.error("Authentication failed:", err);
-          setCurrentUser(null);
-        }
-      setInitialized(true);
-    };
-
-    initialize();
-  }, []);
-
-  // Background sync between Admin and Users without saturating the API.
-  useEffect(() => {
-    let syncTimeout: number;
-    let isSubscribed = true;
-
-    const syncData = async () => {
-      if (!isAuthenticated || !currentUser || !currentUser.accesses?.some((access) => access.module === 'cheques')) return;
-      try {
-        const [accounts, books, chks, partners, allUsers, allInstances] = await loadAll(currentUser.role);
-        if (!isSubscribed) return;
-        setBankAccounts(accounts);
-        setCheckbooks(books);
-        setChecks(chks);
-        setPartnerList(partners);
-        setUsers(allUsers);
-        setInstances(allInstances);
-      } catch (err) {
-        console.error("Sync failed:", err);
-      } finally {
-        if (isSubscribed) {
-          syncTimeout = window.setTimeout(syncData, 60000);
-        }
-      }
-    };
-
-    if (isAuthenticated && currentUser?.accesses?.some((access) => access.module === 'cheques')) {
-      syncTimeout = window.setTimeout(syncData, 5000);
-    }
-
-    return () => {
-      isSubscribed = false;
-      if (syncTimeout) clearTimeout(syncTimeout);
-    };
-  }, [isAuthenticated, currentUser]);
-
-  const login = useCallback(async (email: string, password: string): Promise<string | null> => {
-    try {
-      await api.csrf();
-      const { user: central } = await api.post<{ user: any }>('/auth/login', { email, password });
-      const access = central.accesses?.find((item: any) => item.module === 'cheques');
-      const user: User = { ...central, centralId: central.id, id: Number(access?.legacyUserId || 0), role: (access?.role || 'Utilisateur') as UserRole, status: central.active === false ? 'Inactif' : 'Actif' };
-      setCurrentUser(user);
-      if (access) {
-      const [accounts, books, chks, partners, allUsers, allInstances] = await loadAll(user.role);
-      setBankAccounts(accounts);
-      setCheckbooks(books);
-      setChecks(chks);
-      setPartnerList(partners);
-      setUsers(allUsers);
-      setInstances(allInstances);
-      }
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : 'Erreur de connexion';
-    }
-  }, []);
-
-  const logout = useCallback(async () => {
-    await api.post('/auth/logout').catch(() => undefined);
-    setCurrentUser(null);
+  const clearPrivateData = useCallback(() => {
     setBankAccounts([]);
     setCheckbooks([]);
     setChecks([]);
@@ -187,11 +124,137 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setInstances([]);
   }, []);
 
-  const refreshCurrentUser = useCallback(async () => {
-    const central = await api.get<any>('/auth/me');
-    const access = central.accesses?.find((item: any) => item.module === 'cheques');
-    setCurrentUser({ ...central, centralId: central.id, id: Number(access?.legacyUserId || 0), role: (access?.role || 'Utilisateur') as UserRole, status: central.active === false ? 'Inactif' : 'Actif' });
-  }, []);
+  const clearPrintData = () => {
+    try { localStorage.removeItem('printData'); } catch { /* Storage can be unavailable. */ }
+  };
+
+  const clearSession = useCallback(() => {
+    sessionRequest.current += 1;
+    resetSessionRequests();
+    clearPrivateData();
+    clearPrintData();
+    sessionAccount.current = undefined;
+    setCurrentUser(null);
+  }, [clearPrivateData]);
+
+  useEffect(() => {
+    window.addEventListener(SESSION_EXPIRED, clearSession);
+    return () => window.removeEventListener(SESSION_EXPIRED, clearSession);
+  }, [clearSession]);
+
+  const loadSession = useCallback(async (blocking: boolean) => {
+    const requestId = ++sessionRequest.current;
+    if (blocking) {
+      setInitialized(false);
+      setSessionError(false);
+    }
+    try {
+      const central = toUser(await api.get<SessionUser>('/auth/me'));
+      if (requestId !== sessionRequest.current) return;
+      if (sessionAccount.current && sessionAccount.current !== central.centralId) {
+        resetSessionRequests();
+        clearPrivateData();
+        clearPrintData();
+      }
+      sessionAccount.current = central.centralId;
+      setCurrentUser((previous) => JSON.stringify(previous) === JSON.stringify(central) ? previous : central);
+    } catch (error) {
+      if (requestId !== sessionRequest.current) return;
+      if (error instanceof ApiError && error.status === 401) {
+        clearSession();
+        setInitialized(true);
+      } else if (blocking) {
+        setSessionError(true);
+      } else {
+        throw error;
+      }
+    } finally {
+      if (requestId === sessionRequest.current && blocking) setInitialized(true);
+    }
+  }, [clearSession, clearPrivateData]);
+
+  const retrySession = useCallback(() => loadSession(true), [loadSession]);
+  const refreshCurrentUser = useCallback(() => loadSession(false), [loadSession]);
+
+  useEffect(() => { void retrySession(); }, [retrySession]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const revalidate = () => { void refreshCurrentUser().catch(() => undefined); };
+    window.addEventListener('focus', revalidate);
+    return () => window.removeEventListener('focus', revalidate);
+  }, [isAuthenticated, refreshCurrentUser]);
+
+  const chequesAccess = currentUser?.accesses?.find((access) => access.module === 'cheques');
+  const canReadCheques = getAccessibleModules(currentUser).some((module) => module.id === 'cheques');
+  const canManageChequeUsers = chequesAccess?.role === 'Administrateur' && hasPermission(chequesAccess, 'admin');
+  const chequesActive = isWithin(pathname, '/cheques');
+  const accountId = currentUser?.centralId;
+
+  // Charge les données métier uniquement lorsque l'espace est ouvert.
+  useEffect(() => {
+    if (!canReadCheques) {
+      clearPrivateData();
+      return;
+    }
+    if (!chequesActive) return;
+    let timer: number;
+    let subscribed = true;
+    const syncData = async () => {
+      try {
+        const [accounts, books, chks, partners, allUsers, allInstances] = await loadAll(canManageChequeUsers);
+        if (!subscribed) return;
+        setBankAccounts(accounts);
+        setCheckbooks(books);
+        setChecks(chks);
+        setPartnerList(partners);
+        setUsers(allUsers);
+        setInstances(allInstances);
+      } catch (error) {
+        if (subscribed) console.error("Sync failed:", error);
+      } finally {
+        if (subscribed) timer = window.setTimeout(syncData, 60000);
+      }
+    };
+    void syncData();
+    return () => {
+      subscribed = false;
+      window.clearTimeout(timer);
+    };
+  }, [accountId, canReadCheques, canManageChequeUsers, chequesActive, clearPrivateData]);
+
+  const login = useCallback(async (email: string, password: string): Promise<string | null> => {
+    const requestId = ++sessionRequest.current;
+    try {
+      await api.csrf();
+      const { user } = await api.post<{ user: SessionUser }>('/auth/login', { email, password });
+      if (requestId !== sessionRequest.current) return 'La session a changé. Réessayez.';
+      resetSessionRequests();
+      clearPrivateData();
+      clearPrintData();
+      setSignedOut(false);
+      sessionAccount.current = user.id;
+      setCurrentUser(toUser(user));
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Erreur de connexion';
+    }
+  }, [clearPrivateData]);
+
+  const logout = useCallback(async () => {
+    setInitialized(false);
+    setLogoutError(false);
+    setSessionError(false);
+    setSignedOut(true);
+    clearSession();
+    try {
+      await api.post('/auth/logout');
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) setLogoutError(true);
+    } finally {
+      setInitialized(true);
+    }
+  }, [clearSession]);
 
   // Bank accounts
   const addBankAccount = useCallback(async (data: { bankName: string; rib: string }) => {
@@ -498,7 +561,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider value={{
       bankAccounts, checkbooks, checks, partnerList, instances, users,
-      currentUser, isAuthenticated, initialized,
+      currentUser, isAuthenticated, initialized, sessionError, logoutError, signedOut, retrySession,
       login, logout, refreshCurrentUser,
       addBankAccount, deleteBankAccount, updateBankAccount,
       addCheckbook, deleteCheckbook,
@@ -508,7 +571,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addInstance, updateInstance, deleteInstance,
       addUser, updateUser, deleteUser, toggleUserStatus,
     }}>
-      {children}
+      <Fragment key={currentUser?.centralId ?? "anonymous"}>{children}</Fragment>
     </AppContext.Provider>
   );
 }

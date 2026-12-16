@@ -1,24 +1,7 @@
-const API_BASE = `${(import.meta as any).env?.VITE_API_URL || '/api'}/logistique`;
-
-function csrfToken() {
-  return document.cookie.split('; ').find((value) => value.startsWith('gadimat_csrf='))?.split('=')[1] || '';
-}
+import { requestResponse } from '../../lib/sessionHttp';
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const method = options.method || 'GET';
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      ...(options.body instanceof FormData ? {} : options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(!['GET', 'HEAD'].includes(method) ? { 'X-CSRF-Token': decodeURIComponent(csrfToken()) } : {}),
-      ...options.headers,
-    },
-  });
-  if (response.status === 401) {
-    window.location.href = '/login';
-    throw new Error('Session expirée.');
-  }
+  const response = await requestResponse(`/logistique${path}`, options);
   if (!response.ok) {
     const body = await response.json().catch(() => ({ error: 'Erreur réseau.' }));
     const detail=Array.isArray(body.details)&&body.details[0]?`${body.details[0].field||'champ'} : ${body.details[0].message}`:'';
@@ -35,7 +18,7 @@ export const logisticsApi = {
   upload: <T>(path: string, body: FormData) => request<T>(path, { method: 'POST', body }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
   download: async (path: string, filename: string) => {
-    const response = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+    const response = await requestResponse(`/logistique${path}`);
     if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || 'Téléchargement impossible.');
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a'); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);

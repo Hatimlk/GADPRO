@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { BadgeCheck, Eye, EyeOff, LoaderCircle, LockKeyhole, LogIn, ShieldCheck } from 'lucide-react';
 import { ProgadBrand } from '@/components/ProgadBrand';
 import { useApp } from '@/lib/AppContext';
+import { getPostLoginPath, getWorkspaceNavigation } from '@/lib/workspaces';
+import { SessionErrorPage } from './WorkspacePages';
 
 export function LoginPage() {
-  const { login } = useApp();
-  const navigate = useNavigate();
+  const { login, currentUser, initialized, sessionError, logoutError } = useApp();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -20,8 +22,11 @@ export function LoginPage() {
     const result = await login(email, password);
     setLoading(false);
     if (result) setError(result);
-    else navigate('/dashboard', { replace: true });
   };
+
+  if (!initialized) return <main role="status" className="grid min-h-screen place-items-center text-slate-600">Chargement de la session…</main>;
+  if (sessionError || logoutError) return <SessionErrorPage />;
+  if (currentUser) return <Navigate to={getPostLoginPath(location.state?.from, getWorkspaceNavigation(currentUser).entry)} replace />;
 
   return (
     <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-[#f3f6fb] px-5 py-8 sm:px-10">

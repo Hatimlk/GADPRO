@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './lib/AppContext';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { Layout } from './components/layout/Layout';
@@ -7,7 +7,10 @@ import { AuthProvider as ImpayesAuthProvider } from './impayes/contexts/AuthCont
 import { AppLayout as ImpayesLayout } from './impayes/layouts/AppLayout';
 import { LogisticsLayout } from './logistique/layouts/LogisticsLayout';
 import { LogisticsSectionTabs } from './logistique/layouts/LogisticsSectionTabs';
-import { ModuleDashboard, ForbiddenPage, NotFoundPage, AdministrationPage } from './pages/PlatformPages';
+import { ForbiddenPage, NotFoundPage, AdministrationPage } from './pages/PlatformPages';
+import { DashboardPage, SessionErrorPage } from './pages/WorkspacePages';
+import { ProfilePage } from './pages/ProfilePage';
+import { ADMIN_ROUTE, DASHBOARD_ROUTE, getWorkspaceNavigation, hasPermission, type WorkspaceModuleId } from './lib/workspaces';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const ChequesDashboard = lazy(() => import('./pages/Dashboard').then((m) => ({ default: m.Dashboard })));
@@ -59,49 +62,61 @@ const LogisticsImports = lazy(() => import('./logistique/pages/ImportsPage'));
 const LogisticsSettings = lazy(() => import('./logistique/pages/SettingsPage'));
 const LogisticsAudit = lazy(() => import('./logistique/pages/AuditPage'));
 
-function Protected({ module, children }: { module?: string; children: ReactNode }) {
-  const { currentUser, initialized } = useApp();
+function ProtectedRoute({ module, administration, children }: { module?: WorkspaceModuleId; administration?: boolean; children: ReactNode }) {
+  const { currentUser, initialized, sessionError, logoutError, signedOut } = useApp();
+  const { pathname, search, hash } = useLocation();
   if (!initialized) return <Loading />;
-  if (!currentUser) return <Navigate to="/login" replace />;
-  if (module && !currentUser.accesses?.some((access) => access.module === module)) return <Navigate to="/403" replace />;
+  if (sessionError || logoutError) return <SessionErrorPage />;
+  if (!currentUser) return <Navigate to="/login" replace state={signedOut ? undefined : { from: pathname + search + hash }} />;
+  const { canAdmin, modules } = getWorkspaceNavigation(currentUser);
+  if ((administration && !canAdmin) || (module && !modules.some((item) => item.id === module))) {
+    return <Navigate to="/403" replace />;
+  }
   return <>{children}</>;
 }
-function ImpayesGate() { return <Protected module="impayes"><ImpayesAuthProvider><Outlet /></ImpayesAuthProvider></Protected>; }
-function ChequesGate() { return <Protected module="cheques"><Outlet /></Protected>; }
-function LogisticsGate() { return <Protected module="logistique"><Outlet /></Protected>; }
+
+function ImpayesGate() {
+  return <ProtectedRoute module="impayes"><ImpayesAuthProvider><Outlet /></ImpayesAuthProvider></ProtectedRoute>;
+}
+
+function ImpayesEntry() {
+  const { currentUser } = useApp();
+  const destination = getWorkspaceNavigation(currentUser).modules.find((module) => module.id === 'impayes')?.route;
+  return <Navigate to={destination ?? DASHBOARD_ROUTE} replace />;
+}
 function LegacyConsumptionBranchRedirect() {
   const { code } = useParams();
   return <Navigate to={`/cheques/consommations/branches/${encodeURIComponent(code || '')}`} replace />;
 }
 function ChequesAdmin({ children }: { children: ReactNode }) {
   const { currentUser } = useApp();
-  const role = currentUser?.accesses?.find((access) => access.module === 'cheques')?.role;
-  return role === 'Administrateur' ? <>{children}</> : <Navigate to="/403" replace />;
+  const access = currentUser?.accesses?.find((item) => item.module === 'cheques');
+  return access?.role === 'Administrateur' && hasPermission(access, 'admin') ? <>{children}</> : <Navigate to="/403" replace />;
 }
 
 export default function App() {
   return <BrowserRouter><AppProvider><ChunkErrorBoundary><Suspense fallback={<Loading />}><Routes>
     <Route path="/login" element={<LoginPage />} />
-    <Route path="/dashboard" element={<Protected><ModuleDashboard /></Protected>} />
-    <Route path="/administration" element={<Protected><AdministrationPage /></Protected>} />
-    <Route path="/cheques" element={<Protected><Layout /></Protected>}>
-      <Route element={<ChequesGate />}>
-        <Route index element={<ChequesDashboard />} />
-        <Route path="comptes" element={<BankAccounts />} /><Route path="regles" element={<RegleChecks />} />
-        <Route path="instances" element={<Instances />} /><Route path="impression" element={<PrintModule />} />
-        <Route path="virements" element={<Virements />} /><Route path="roles" element={<ChequesAdmin><Roles /></ChequesAdmin>} />
-        <Route path="calendrier" element={<Calendar />} /><Route path="partenaires" element={<Partners />} /><Route path="guide" element={<Guide />} />
-      </Route>
-      <Route path="consommations" element={<Protected module="cheques"><Consumptions /></Protected>} />
-      <Route path="consommations/branches/:code" element={<Protected module="cheques"><ConsumptionBranch /></Protected>} />
+    <Route path={DASHBOARD_ROUTE} element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+    <Route path={ADMIN_ROUTE} element={<ProtectedRoute administration><AdministrationPage /></ProtectedRoute>} />
+    <Route path="/profil" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+    <Route path="/profil/mot-de-passe" element={<ProtectedRoute><ProfilePage changePassword /></ProtectedRoute>} />
+    <Route path="/cheques" element={<ProtectedRoute module="cheques"><Layout /></ProtectedRoute>}>
+      <Route index element={<ChequesDashboard />} />
+      <Route path="comptes" element={<BankAccounts />} /><Route path="regles" element={<RegleChecks />} />
+      <Route path="instances" element={<Instances />} /><Route path="impression" element={<PrintModule />} />
+      <Route path="virements" element={<Virements />} /><Route path="roles" element={<ChequesAdmin><Roles /></ChequesAdmin>} />
+      <Route path="calendrier" element={<Calendar />} /><Route path="partenaires" element={<Partners />} /><Route path="guide" element={<Guide />} />
+      <Route path="consommations" element={<Consumptions />} />
+      <Route path="consommations/branches/:code" element={<ConsumptionBranch />} />
     </Route>
     <Route element={<ImpayesGate />}><Route path="/impayes" element={<ImpayesLayout />}>
-      <Route index element={<Navigate to="dashboard" replace />} /><Route path="dashboard" element={<ImpayesDashboard />} />
+      <Route index element={<ImpayesEntry />} /><Route path="dashboard" element={<ImpayesDashboard />} />
       <Route path="dossiers" element={<Dossiers />} /><Route path="dossiers/:id" element={<DossierDetail />} />
       <Route path="mes-dossiers" element={<Commercial />} /><Route path="alertes" element={<Alerts />} />
       <Route path="derogation" element={<Derogation />} /><Route path="admin" element={<ImpayesAdmin />} />
     </Route></Route>
-    <Route element={<LogisticsGate />}><Route path="/logistique" element={<LogisticsLayout />}>
+    <Route path="/logistique" element={<ProtectedRoute module="logistique"><LogisticsLayout /></ProtectedRoute>}>
       <Route index element={<LogisticsDashboard />} />
       <Route path="rapports" element={<LogisticsReports />} />
       <Route path="parc/:id" element={<LogisticsAssetDetail />} />
@@ -145,12 +160,12 @@ export default function App() {
         <Route path="referentiels" element={<LogisticsReferences />} />
       </Route>
       <Route path="audit" element={<LogisticsAudit />} />
-    </Route></Route>
+    </Route>
     <Route path="/consommations" element={<Navigate to="/cheques/consommations" replace />} />
     <Route path="/impayes/consommations" element={<Navigate to="/cheques/consommations" replace />} />
     <Route path="/impayes/consommations/branches/:code" element={<LegacyConsumptionBranchRedirect />} />
     <Route path="/403" element={<ForbiddenPage />} /><Route path="/404" element={<NotFoundPage />} />
-    <Route path="/" element={<Navigate to="/dashboard" replace />} /><Route path="*" element={<NotFoundPage />} />
+    <Route path="/" element={<Navigate to={DASHBOARD_ROUTE} replace />} /><Route path="*" element={<NotFoundPage />} />
   </Routes></Suspense></ChunkErrorBoundary></AppProvider></BrowserRouter>;
 }
-function Loading() { return <div className="flex min-h-screen items-center justify-center bg-slate-50"><div className="h-9 w-9 animate-spin rounded-full border-4 border-blue-200 border-t-blue-600" /></div>; }
+function Loading() { return <div role="status" aria-label="Chargement de la session" className="flex min-h-screen items-center justify-center bg-slate-50"><div className="h-9 w-9 animate-spin rounded-full border-4 border-blue-200 border-t-blue-600" /></div>; }

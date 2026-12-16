@@ -1,68 +1,10 @@
 import type { Alerts, AppNotification } from '../types';
 
-const API_BASE = `${(import.meta as any).env?.VITE_API_URL || '/api'}/impayes`;
-
-type RefreshResponse = { accessToken: string; refreshToken?: string };
-
-// Une seule rotation de session peut être active dans l'onglet. Toutes les
-// requêtes ayant reçu 401 attendent la même promesse puis sont rejouées.
-let refreshPromise: Promise<RefreshResponse> | null = null;
-
-function refreshSession(): Promise<RefreshResponse> {
-  if (!refreshPromise) {
-    const refreshToken = null;
-    if (!refreshToken) return Promise.reject(new Error('Aucun refresh token'));
-
-    refreshPromise = fetch(`${API_BASE.replace(/\/impayes$/, '')}/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Session expirée');
-        const data = await response.json() as RefreshResponse;
-        return data;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
-  }
-
-  return refreshPromise;
-}
+import { requestResponse } from '../../lib/sessionHttp';
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = {
-    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(options.headers as Record<string, string>),
-  };
-  const csrf = document.cookie.split('; ').find((value) => value.startsWith('gadimat_csrf='))?.split('=')[1];
-  if (csrf && !['GET', 'HEAD'].includes(options.method || 'GET')) headers['X-CSRF-Token'] = decodeURIComponent(csrf);
-
-  const target = url.startsWith('/auth/') ? `${API_BASE.replace(/\/impayes$/, '')}${url}` : `${API_BASE}${url}`;
-  const res = await fetch(target, { ...options, headers, credentials: 'include' });
-
-  if (res.status === 401) {
-    // Tentative de refresh
-    const refreshToken = null;
-    if (refreshToken && !url.includes('/auth/')) {
-      try {
-        const data = await refreshSession();
-        headers['Authorization'] = `Bearer ${data.accessToken}`;
-        const retryRes = await fetch(target, { ...options, headers, credentials: 'include' });
-        if (!retryRes.ok) {
-          const err = await retryRes.json().catch(() => ({ error: 'Erreur serveur' }));
-          throw new Error(err.error || `Erreur ${retryRes.status}`);
-        }
-        return retryRes.json();
-      } catch {
-        window.location.href = '/login';
-        throw new Error('Session expiree');
-      }
-    }
-    window.location.href = '/login';
-    throw new Error('Non autorise');
-  }
+  const target = url.startsWith('/auth/') ? url : `/impayes${url}`;
+  const res = await requestResponse(target, options);
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Erreur serveur' }));
@@ -75,6 +17,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     return res.blob() as T;
   }
 
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 

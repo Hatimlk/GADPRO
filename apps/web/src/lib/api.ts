@@ -1,35 +1,16 @@
-const BASE = (import.meta.env.VITE_API_URL as string) || '/api';
+﻿import { ApiError, requestResponse } from './sessionHttp';
 
-function csrfToken() {
-  return document.cookie.split('; ').find((value) => value.startsWith('gadimat_csrf='))?.split('=')[1] || '';
-}
 function mapPath(path: string) {
   if (path.startsWith('/auth/') || path.startsWith('/administration/')) return path;
   if (path.startsWith('/consumptions')) return path.replace('/consumptions', '/consommations');
   return `/cheques${path}`;
 }
-async function request<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
-  const method = options.method || 'GET';
-  const res = await fetch(`${BASE}${mapPath(path)}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(!['GET', 'HEAD'].includes(method) ? { 'X-CSRF-Token': decodeURIComponent(csrfToken()) } : {}),
-      ...options.headers,
-    },
-  });
-  if (res.status === 401 && retry && !['/auth/login', '/auth/refresh', '/auth/csrf'].includes(path)) {
-    const token = csrfToken();
-    if (token) {
-      const refreshed = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'X-CSRF-Token': decodeURIComponent(token) } });
-      if (refreshed.ok) return request<T>(path, options, false);
-    }
-    if (path !== '/auth/me') window.location.href = '/login';
-  }
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await requestResponse(mapPath(path), options);
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: 'Erreur réseau' }));
-    throw new Error(body.error || `Erreur ${res.status}`);
+    throw new ApiError(res.status, body.error || `Erreur ${res.status}`);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
