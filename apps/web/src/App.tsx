@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './lib/AppContext';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
+import { InstallAppPrompt } from './components/InstallAppPrompt';
 import { Layout } from './components/layout/Layout';
 import { AuthProvider as ImpayesAuthProvider } from './impayes/contexts/AuthContext';
 import { AppLayout as ImpayesLayout } from './impayes/layouts/AppLayout';
@@ -95,7 +96,7 @@ function ChequesAdmin({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  return <BrowserRouter><AppProvider><ChunkErrorBoundary><Suspense fallback={<Loading />}><Routes>
+  return <BrowserRouter><AppProvider><InstallAppPrompt /><ChunkErrorBoundary><Suspense fallback={<Loading />}><Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path={DASHBOARD_ROUTE} element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
     <Route path={ADMIN_ROUTE} element={<ProtectedRoute administration><AdministrationPage /></ProtectedRoute>} />

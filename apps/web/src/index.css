@@ -63,6 +63,13 @@ button, a, [role="button"] { touch-action: manipulation; user-select: none; -web
 table th { background: #f8fafc; padding: .8rem; text-align: left; color: #64748b; font-size: .6875rem; text-transform: uppercase; letter-spacing: .04em; }
 table td { border-top: 1px solid #f1f5f9; padding: .8rem; white-space: nowrap; }
 table td button { padding: .35rem; color: #94a3b8; } table td button svg { width: 1rem; height: 1rem; }
+/* Application installée (PWA) : la page occupe tout l'écran (viewport-fit=cover).
+   On réserve la place de la barre d'accueil iPhone en bas des zones qui défilent,
+   et celle de l'encoche en mode paysage. env() vaut 0 sur les appareils sans encoche. */
+@media (display-mode: standalone) {
+  body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  main.overflow-y-auto::after, aside nav::after { content: ""; display: block; flex-shrink: 0; height: env(safe-area-inset-bottom); }
+}
 @media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } .action:active, button:active { transform: scale(.98); } }
 
 @media print {
